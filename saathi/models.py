@@ -1,0 +1,178 @@
+"""Core domain models and state schemas shared across Saathi modules."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Any, Literal
+from pydantic import BaseModel, Field
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class WorkerRole(str, Enum):
+    REASONING = "reasoning"
+    VISION = "vision"
+    DOCUMENT = "document"
+
+
+class WorkerStatus(str, Enum):
+    UNKNOWN = "unknown"
+    ONLINE = "online"
+    OFFLINE = "offline"
+    BUSY = "busy"
+
+
+class WorkerNode(BaseModel):
+    """Represents one dedicated machine serving one specialized local model."""
+
+    id: str
+    name: str
+    role: WorkerRole
+    host_url: str
+    model: str
+    enabled: bool = True
+    status: WorkerStatus = WorkerStatus.UNKNOWN
+    latency_ms: int | None = None
+    last_error: str | None = None
+
+
+class ExecutionMode(str, Enum):
+    WORKERS = "workers"
+    UI_DEMO = "ui_demo"
+
+
+class TaskStatus(str, Enum):
+    IDLE = "idle"
+    RUNNING = "running"
+    AWAITING_HANDOFF = "awaiting_handoff"
+    STOPPED = "stopped"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class HandoffType(str, Enum):
+    APPROVAL = "approval"
+    SENSITIVE_FIELD = "sensitive_field"
+    MISSING_INFO = "missing_info"
+    OTP = "otp"
+    CAPTCHA = "captcha"
+    LEGAL_DECLARATION = "legal_declaration"
+    FINAL_SUBMIT = "final_submit"
+
+
+class HandoffRequest(BaseModel):
+    """Structured pause point requiring explicit human input or approval."""
+
+    id: str
+    type: HandoffType
+    title: str
+    description: str
+    field_key: str | None = None
+    proposed_action: dict[str, Any] | None = None
+    target_label: str | None = None
+    resolved: bool = False
+    approved: bool | None = None
+    user_value: str | None = None
+
+
+class HandoffResponse(BaseModel):
+    handoff_id: str
+    approved: bool = True
+    value: str | None = None
+    save_to_vault: bool = False
+
+
+class ChatMessage(BaseModel):
+    id: str
+    sender: Literal["user", "saathi", "system"]
+    text: str
+    timestamp: str = Field(default_factory=utc_now_iso)
+    worker_role: WorkerRole | None = None
+    handoff: HandoffRequest | None = None
+
+
+class DOMElement(BaseModel):
+    index: int
+    tag: str
+    type: str | None = None
+    name: str | None = None
+    id: str | None = None
+    label: str = ""
+    placeholder: str | None = None
+    value: str | None = None
+    disabled: bool = False
+    required: bool = False
+    frame_index: int = 0
+
+
+class PageSignals(BaseModel):
+    url: str = ""
+    title: str = ""
+    has_otp_prompt: bool = False
+    has_captcha: bool = False
+    confirmation_reference: str | None = None
+    confirmation_text: str | None = None
+
+
+class VaultFieldView(BaseModel):
+    key: str
+    label: str
+    category: str
+    sensitive: bool = False
+    has_value: bool = False
+    masked_value: str = ""
+    raw_value: str | None = None
+
+
+class VaultDocumentView(BaseModel):
+    key: str
+    label: str
+    doc_type: str
+    available: bool = False
+    filename: str | None = None
+    status: str = "reference_stub"
+
+
+class VaultSnapshot(BaseModel):
+    is_reference_stub: bool = True
+    locked: bool = False
+    note: str
+    fields: list[VaultFieldView]
+    documents: list[VaultDocumentView]
+
+
+class TaskStartRequest(BaseModel):
+    goal: str
+    start_url: str | None = None
+    mode: ExecutionMode = ExecutionMode.WORKERS
+
+
+class StepLog(BaseModel):
+    step: int
+    worker_role: WorkerRole | None = None
+    action: dict[str, Any]
+    outcome: str
+    timestamp: str = Field(default_factory=utc_now_iso)
+
+
+class TaskState(BaseModel):
+    id: str
+    goal: str
+    start_url: str
+    mode: ExecutionMode
+    status: TaskStatus = TaskStatus.IDLE
+    current_step: int = 0
+    max_steps: int = 25
+    active_worker: WorkerRole | None = None
+    current_url: str = ""
+    page_title: str = ""
+    screenshot_b64: str | None = None
+    dom_elements: list[DOMElement] = Field(default_factory=list)
+    messages: list[ChatMessage] = Field(default_factory=list)
+    pending_handoff: HandoffRequest | None = None
+    step_logs: list[StepLog] = Field(default_factory=list)
+    confirmation_reference: str | None = None
+    error: str | None = None

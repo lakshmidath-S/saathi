@@ -1,0 +1,9 @@
+profile.json
+workers.local.json
+vault_data/
+__pycache__/
+*.pyc
+.env
+venv/
+frontend/node_modules/
+frontend/dist/
