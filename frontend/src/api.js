@@ -18,7 +18,7 @@ async function request(path, options = {}) {
     error.status = res.status;
     throw error;
   }
-  return res.json();
+  return res.status === 204 ? null : res.json();
 }
 
 export const api = {
@@ -49,6 +49,10 @@ export const api = {
     request(`/api/tasks/${taskId}/handoff`, {
       method: "POST",
       body: JSON.stringify(reply),
+    }),
+  sendTaskInput: (taskId, input, signal) =>
+    request(`/api/tasks/${taskId}/input`, {
+      method: "POST", body: JSON.stringify(input), signal,
     }),
   stopTask: (taskId) =>
     request(`/api/tasks/${taskId}/stop`, { method: "POST" }),

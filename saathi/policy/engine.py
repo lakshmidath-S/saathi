@@ -46,14 +46,20 @@ class PolicyEngine:
         resolved_otp_urls: set[str],
         resolved_captcha_urls: set[str],
     ) -> HandoffRequest | None:
+        if signals.has_password_prompt:
+            return HandoffRequest(
+                id=str(uuid.uuid4())[:8],
+                type=HandoffType.LOGIN,
+                title="Sign in on the portal",
+                description="Use Task view to complete the password step on the portal, then resume here.",
+            )
         if signals.has_captcha and signals.url not in resolved_captcha_urls:
             return HandoffRequest(
                 id=str(uuid.uuid4())[:8],
                 type=HandoffType.CAPTCHA,
                 title="CAPTCHA Verification Required",
                 description=(
-                    "A CAPTCHA challenge was detected on the portal. Please solve it directly "
-                    "or verify the code and click Resume."
+                    "Solve the CAPTCHA in Task view, then click Resume."
                 ),
             )
         if signals.has_otp_prompt and signals.url not in resolved_otp_urls:

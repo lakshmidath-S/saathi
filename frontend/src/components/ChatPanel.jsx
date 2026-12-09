@@ -78,8 +78,16 @@ function HandoffCard({ handoff, onResolve, disabled }) {
               onClick={() => handleSubmit(true)}
               className="rounded-md bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isCaptcha ? "CAPTCHA Solved · Resume" : needsTextInput ? "Submit & Resume" : "Approve & Continue"}
+              {isCaptcha ? "CAPTCHA Solved · Resume" : handoff.type === "login" ? "Resume after login" :
+                needsTextInput ? "Submit & Resume" : "Approve & Continue"}
             </button>
+            {needsTextInput && handoff.manual_input_received && (
+              <button type="button" disabled={disabled}
+                onClick={() => onResolve({ handoff_id: handoff.id, approved: true, value: null, save_to_vault: false })}
+                className="rounded-md border border-emerald-700 px-3 py-1.5 font-semibold text-emerald-200 hover:bg-emerald-950 disabled:opacity-50">
+                Continue from Task view
+              </button>
+            )}
             <button
               type="button"
               disabled={disabled}
@@ -101,6 +109,7 @@ export default function ChatPanel({
   onStartTask,
   onSendFollowup,
   onResolveHandoff,
+  inputPending,
   busy,
 }) {
   const [input, setInput] = useState("");
@@ -169,9 +178,9 @@ export default function ChatPanel({
                   <p className="whitespace-pre-wrap">{msg.text}</p>
                   {msg.handoff && (
                     <HandoffCard
-                      handoff={msg.handoff}
+                      handoff={task.pending_handoff?.id === msg.handoff.id ? task.pending_handoff : msg.handoff}
                       onResolve={onResolveHandoff}
-                      disabled={busy || task.pending_handoff?.id !== msg.handoff.id}
+                      disabled={inputPending || busy || task.pending_handoff?.id !== msg.handoff.id}
                     />
                   )}
                 </div>

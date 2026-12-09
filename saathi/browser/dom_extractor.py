@@ -67,9 +67,14 @@ EXTRACT_FRAME_JS = """
         el.setAttribute('data-agent-index', String(idx));
         const tag = el.tagName.toLowerCase();
         const type = el.getAttribute('type');
+        const label = getLabel(el).slice(0, 100);
+        const codeField = el.autocomplete === 'one-time-code' ||
+            /otp|one[- ]time (?:password|code)/i.test([label, el.name, el.id, el.placeholder].join(' '));
         let currentVal = null;
         if (tag === 'input' && type === 'checkbox') {
             currentVal = el.checked ? 'checked' : 'unchecked';
+        } else if (tag === 'input' && (el.type === 'password' || codeField)) {
+            currentVal = el.value ? '[filled]' : '';
         } else if (tag === 'input' || tag === 'textarea' || tag === 'select') {
             currentVal = el.value ? String(el.value).slice(0, 60) : '';
         }
@@ -80,7 +85,7 @@ EXTRACT_FRAME_JS = """
             type,
             name: el.getAttribute('name'),
             id: el.getAttribute('id'),
-            label: getLabel(el).slice(0, 100),
+            label,
             placeholder: el.getAttribute('placeholder'),
             value: currentVal,
             disabled: Boolean(el.disabled),
@@ -104,6 +109,8 @@ async def get_interactive_elements(page: Page) -> list[DOMElement]:
 
     for frame_idx, frame in enumerate(page.frames):
         try:
+            if frame != page.main_frame and not await (await frame.frame_element()).is_visible():
+                continue
             raw = await frame.evaluate(EXTRACT_FRAME_JS, {"startIndex": next_index, "frameIndex": frame_idx})
         except Exception:
             continue
@@ -205,6 +212,7 @@ async def inspect_page_signals(page: Page, elements: list[DOMElement], goal: str
     """Detect OTP prompts, CAPTCHAs, and confirmation receipts deterministically."""
     body_parts = []
     result_lines = []
+    visible_challenge = False
     scroll_y = 0
     try:
         title = await page.title()
@@ -220,20 +228,28 @@ async def inspect_page_signals(page: Page, elements: list[DOMElement], goal: str
                     'h1,h2,h3,[role=status],[role=alert],output'))
                     .filter(el => el.checkVisibility ? el.checkVisibility({visibilityProperty: true}) : el.offsetHeight)
                     .map(el => el.innerText || ''),
+                challenge: Array.from(document.querySelectorAll('iframe')).some(el => {
+                    const rect = el.getBoundingClientRect();
+                    return rect.width >= 100 && rect.height >= 45 &&
+                        getComputedStyle(el).visibility !== 'hidden' &&
+                        /captcha|turnstile|security challenge/i.test(el.title + ' ' + el.src) &&
+                        !el.closest('.grecaptcha-badge');
+                }),
                 scroll: Math.round(window.scrollY)
             })""")
         except Exception:
             continue  # A frame can detach during navigation.
         body_parts.append(observed["body"])
+        visible_challenge |= bool(observed.get("challenge"))
         result_lines.extend(observed["results"])
         if frame == page.main_frame:
             scroll_y = observed["scroll"]
     body_text = "\n".join(body_parts)
 
     lower_text = body_text.lower()
-    has_captcha = any(
+    has_captcha = visible_challenge or any(
         marker in lower_text
-        for marker in ("captcha", "verify you are human", "i am not a robot", "security code")
+        for marker in ("captcha", "verify you are human", "i am not a robot", "i'm not a robot", "security code")
     ) or any("captcha" in (e.label + (e.name or "") + (e.id or "")).lower() for e in elements)
 
     has_otp_prompt = any(
@@ -267,8 +283,16 @@ async def inspect_page_signals(page: Page, elements: list[DOMElement], goal: str
         title=title,
         has_otp_prompt=has_otp_prompt,
         has_captcha=has_captcha,
+        has_password_prompt=any(is_login_field(e) for e in elements),
         confirmation_reference=confirmation_reference,
         confirmation_text=confirmation_text,
         result_context="\n".join(cues[:12]),
         scroll_y=scroll_y,
     )
+
+
+def is_login_field(el: DOMElement) -> bool:
+    if el.tag != "input" or (el.type or "").lower() != "password" or el.disabled:
+        return False
+    hint = f"{el.label} {el.name or ''} {el.id or ''} {el.placeholder or ''}".lower()
+    return "otp" not in hint and "one-time" not in hint and "one time" not in hint

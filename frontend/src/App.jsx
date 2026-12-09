@@ -19,6 +19,8 @@ export default function App() {
   const [workersOpen, setWorkersOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [inputPending, setInputPending] = useState(false);
+  const [resolvingHandoff, setResolvingHandoff] = useState(false);
   const [errorBanner, setErrorBanner] = useState(null);
   const [reconnecting, setReconnecting] = useState(false);
   const activeTaskId = taskIsActive(task) ? task.id : null;
@@ -95,8 +97,9 @@ export default function App() {
   };
 
   const handleResolveHandoff = async (reply) => {
-    if (!task?.id) return;
+    if (!task?.id || inputPending) return;
     setBusy(true);
+    setResolvingHandoff(true);
     try {
       const updated = await api.submitHandoff(task.id, reply);
       setTask((current) => newerTaskSnapshot(current, updated));
@@ -104,6 +107,7 @@ export default function App() {
     } catch (err) {
       setErrorBanner(err.message);
     } finally {
+      setResolvingHandoff(false);
       setBusy(false);
     }
   };
@@ -180,12 +184,15 @@ export default function App() {
             onStartTask={handleStartTask}
             onSendFollowup={handleSendFollowup}
             onResolveHandoff={handleResolveHandoff}
+            inputPending={inputPending}
             busy={busy || !portals}
           />
         </div>
         <div className="h-full overflow-hidden lg:col-span-7">
           <LiveWorkspacePanel
             task={task}
+            inputEnabled={!resolvingHandoff && !stopping && !reconnecting}
+            onInputPendingChange={setInputPending}
             startUrl={startUrl}
             choice={choice}
             vault={vault}

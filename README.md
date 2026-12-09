@@ -72,6 +72,8 @@ cd ..
 
 ## Using the e-Filing simulator
 
+During a handoff, **Task view** accepts clicks, scrolling and typing in the same browser session the agent was using. Click a field to focus it. Press **Esc** to return keyboard control to Saathi. After a CAPTCHA or login, use the handoff card to resume. For an OTP entered directly on the portal, choose **Continue from Task view**. The agent stays paused until you respond to the card.
+
 Saathi opens the [hosted e-Filing practice portal](https://saathi-pan-practice.adaptablejewel17.chatgpt.site/) by default. **Browse portal** lets you use its services directly. **Go to** opens the homepage, PAN form, or full service directory. **Open in browser** provides a separate window.
 
 Choose **Verify PAN Status** to start a guided task. Saathi opens a fresh browser session, fills the simulator’s fictional record and displays that session’s practice inbox in **Task view**. Enter its six-digit code in the chat handoff. The task completes when the portal shows **PAN is active.** This workflow runs locally in either execution mode and requires an internet connection to the simulator. Other simulation services can be used directly in **Browse portal**.

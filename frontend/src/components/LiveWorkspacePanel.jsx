@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import PortalView from "./PortalView";
+import TaskViewport from "./TaskViewport";
 
 export default function LiveWorkspacePanel({
   task,
@@ -9,6 +10,8 @@ export default function LiveWorkspacePanel({
   revealVault,
   onToggleRevealVault,
   onUpdateVaultField,
+  inputEnabled,
+  onInputPendingChange,
 }) {
   const [activeTab, setActiveTab] = useState("portal");
   useEffect(() => { setActiveTab("portal"); }, [choice]);
@@ -20,6 +23,8 @@ export default function LiveWorkspacePanel({
 
   const elements = task?.dom_elements || [];
   const logs = task?.step_logs || [];
+  const handoffId = inputEnabled && task?.status === "awaiting_handoff" && !task.pending_handoff?.resolved
+    ? task.pending_handoff?.id : null;
 
   const handleSaveField = async (key) => {
     await onUpdateVaultField(key, editValue);
@@ -72,8 +77,8 @@ export default function LiveWorkspacePanel({
         <div className={activeTab === "portal" ? "h-full" : "hidden"}>
           <PortalView key={choice} url={startUrl} practice={choice === "practice"} local={choice === "local"} />
         </div>
-        {activeTab === "browser" && (
-          <div className="flex h-full flex-col gap-3">
+        {(activeTab === "browser" || handoffId) && (
+          <div className={activeTab === "browser" ? "flex h-full flex-col gap-3" : "hidden"}>
             {/* Browser URL Bar */}
             <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs">
               <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-400">
@@ -92,10 +97,8 @@ export default function LiveWorkspacePanel({
             {/* Live Viewport Screenshot */}
             <div className="relative flex flex-1 items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-900/70">
               {task?.screenshot_b64 ? (
-                <img
-                  src={`data:image/jpeg;base64,${task.screenshot_b64}`}
-                  alt="Live browser viewport"
-                  className="max-h-full max-w-full object-contain"
+                <TaskViewport key={`${task.id}/${handoffId || "watch"}`}
+                  task={task} handoffId={handoffId} onPendingChange={onInputPendingChange}
                 />
               ) : (
                 <div className="max-w-sm p-6 text-center text-xs text-slate-400">

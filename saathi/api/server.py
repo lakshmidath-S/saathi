@@ -6,12 +6,12 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from saathi.config import ROOT_DIR, load_workers, save_workers
-from saathi.models import HandoffResponse, TaskStartRequest
+from saathi.models import HandoffResponse, TaskInput, TaskStartRequest
 from saathi.orchestrator import TaskOrchestrator
 from saathi.policy import PolicyEngine
 from saathi.portals import LOCAL_URL, PRACTICE_URL, default_portal
@@ -144,6 +144,17 @@ async def master_stop(task_id: str):
         return await orchestrator.stop_task(task_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/tasks/{task_id}/input", status_code=204, response_class=Response)
+async def manual_input(task_id: str, body: TaskInput) -> Response:
+    try:
+        await orchestrator.apply_manual_input(task_id, body)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return Response(status_code=204)
 
 
 @app.websocket("/ws/tasks/{task_id}")

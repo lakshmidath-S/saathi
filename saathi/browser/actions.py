@@ -19,10 +19,10 @@ def _locate_element(page: Page, index: int, elements: list[DOMElement]) -> Locat
     return target_frame.locator(f'[data-agent-index="{index}"]')
 
 
-async def capture_screenshot_b64(page: Page) -> str | None:
+async def capture_screenshot_b64(page: Page, *, timeout: float = 30000) -> str | None:
     """Capture a lightweight JPEG screenshot of the current viewport for UI streaming."""
     try:
-        raw = await page.screenshot(type="jpeg", quality=70, full_page=False)
+        raw = await page.screenshot(type="jpeg", quality=70, full_page=False, timeout=timeout)
         return base64.b64encode(raw).decode("ascii")
     except Exception:
         return None

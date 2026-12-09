@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 def utc_now_iso() -> str:
@@ -53,6 +53,7 @@ class TaskStatus(str, Enum):
 
 
 class HandoffType(str, Enum):
+    LOGIN = "login"
     APPROVAL = "approval"
     SENSITIVE_FIELD = "sensitive_field"
     MISSING_INFO = "missing_info"
@@ -73,6 +74,7 @@ class HandoffRequest(BaseModel):
     proposed_action: dict[str, Any] | None = None
     target_label: str | None = None
     resolved: bool = False
+    manual_input_received: bool = False
     approved: bool | None = None
     user_value: str | None = None
 
@@ -82,6 +84,39 @@ class HandoffResponse(BaseModel):
     approved: bool = True
     value: str | None = None
     save_to_vault: bool = False
+
+
+class TaskInput(BaseModel):
+    """One user input event for the browser during a pending handoff."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+    handoff_id: str = Field(min_length=1)
+    type: Literal["click", "wheel", "key"]
+    x: float | None = Field(default=None, ge=0, lt=1200)
+    y: float | None = Field(default=None, ge=0, lt=820)
+    delta_x: float = 0
+    delta_y: float = 0
+    key: str | None = None
+
+    @model_validator(mode="after")
+    def check_event(self) -> TaskInput:
+        if self.type != "wheel" and {"delta_x", "delta_y"}.intersection(self.model_fields_set):
+            raise ValueError("Scroll deltas require a wheel event.")
+        if self.type in {"click", "wheel"}:
+            if self.x is None or self.y is None or self.key is not None:
+                raise ValueError("Pointer input requires x and y coordinates and cannot include a key.")
+            return self
+
+        if self.x is not None or self.y is not None:
+            raise ValueError("Key input cannot include pointer coordinates.")
+        named_keys = {
+            "Backspace", "Delete", "Enter", "Tab", "Escape", "Home", "End",
+            "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown",
+        }
+        if self.key not in named_keys and not (self.key and len(self.key) == 1 and self.key.isprintable()):
+            raise ValueError("Enter one printable character or a supported editing or navigation key.")
+        return self
 
 
 class ChatMessage(BaseModel):
@@ -112,6 +147,7 @@ class PageSignals(BaseModel):
     title: str = ""
     has_otp_prompt: bool = False
     has_captcha: bool = False
+    has_password_prompt: bool = False
     confirmation_reference: str | None = None
     confirmation_text: str | None = None
     result_context: str = ""

@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 from fastapi import WebSocket
-from playwright.async_api import Page, async_playwright
+from playwright.async_api import Error as PlaywrightError, Page, async_playwright
 
 from saathi.browser import (
     capture_screenshot_b64,
@@ -30,13 +30,14 @@ from saathi.models import (
     HandoffType,
     PageSignals,
     StepLog,
+    TaskInput,
     TaskStartRequest,
     TaskState,
     TaskStatus,
     WorkerRole,
 )
 from saathi.policy import PolicyEngine
-from saathi.browser.dom_extractor import capture_vision_controls, vision_candidates
+from saathi.browser.dom_extractor import capture_vision_controls, is_login_field, vision_candidates
 from saathi.portals import is_pan_status_goal, is_practice_portal, resolve_portal
 from saathi.sim_portal.pan import run_pan_check
 from saathi.vault.interface import VaultProvider
@@ -49,6 +50,9 @@ class _RuntimeContext:
     stop_event: asyncio.Event = field(default_factory=asyncio.Event)
     handoff_event: asyncio.Event = field(default_factory=asyncio.Event)
     handoff_reply: HandoffResponse | None = None
+    handoff_url: str = ""
+    page: Page | None = None
+    input_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     asyncio_task: asyncio.Task | None = None
 
 
@@ -168,18 +172,73 @@ class TaskOrchestrator:
         await self._broadcast(task_id)
         return ctx.state
 
+    @staticmethod
+    def _pending_handoff(ctx: _RuntimeContext, handoff_id: str) -> HandoffRequest:
+        pending = ctx.state.pending_handoff
+        if (ctx.stop_event.is_set() or ctx.state.status != TaskStatus.AWAITING_HANDOFF
+                or not pending or pending.id != handoff_id or pending.resolved):
+            raise ValueError("This handoff is no longer active.")
+        return pending
+
+    async def apply_manual_input(self, task_id: str, event: TaskInput) -> None:
+        ctx = self._tasks.get(task_id)
+        if not ctx:
+            raise KeyError(f"Task '{task_id}' not found")
+        async with ctx.input_lock:
+            pending = self._pending_handoff(ctx, event.handoff_id)
+            page = ctx.page
+            if not page or page.is_closed():
+                raise ValueError("The task browser is closed.")
+            try:
+                if event.type == "click":
+                    await page.mouse.click(event.x, event.y)
+                elif event.type == "wheel":
+                    await page.mouse.move(event.x, event.y)
+                    await page.mouse.wheel(event.delta_x, event.delta_y)
+                elif len(event.key) == 1 and (event.key == "+" or not event.key.isascii()):
+                    await page.keyboard.insert_text(event.key)
+                else:
+                    await page.keyboard.press(event.key)
+            except PlaywrightError:
+                raise ValueError("The browser could not apply that input. Check Task view before trying again.") from None
+            first_input = not pending.manual_input_received
+            pending.manual_input_received = True
+        if first_input:
+            await self._broadcast(task_id)
+
     async def submit_handoff(self, task_id: str, reply: HandoffResponse) -> TaskState:
         ctx = self._tasks.get(task_id)
         if not ctx:
             raise KeyError(f"Task '{task_id}' not found")
-        if not ctx.state.pending_handoff or ctx.state.pending_handoff.id != reply.handoff_id or ctx.state.pending_handoff.resolved:
-            raise ValueError("No matching pending handoff.")
-
-        ctx.handoff_reply = reply
-        ctx.state.pending_handoff.resolved = True
-        ctx.state.pending_handoff.approved = reply.approved
-        ctx.state.pending_handoff.user_value = "***" if reply.value else None
-        ctx.handoff_event.set()
+        async with ctx.input_lock:
+            pending = self._pending_handoff(ctx, reply.handoff_id)
+            if reply.approved and ctx.page:
+                if pending.type == HandoffType.LOGIN:
+                    controls = await get_interactive_elements(ctx.page)
+                    if any(is_login_field(e) for e in controls):
+                        raise ValueError("Complete the password step in Task view before resuming.")
+                elif pending.type in {HandoffType.OTP, HandoffType.MISSING_INFO} and not (reply.value or "").strip():
+                    if not pending.manual_input_received:
+                        raise ValueError("Enter the requested value or complete the field in Task view.")
+                    if ctx.page.url == ctx.handoff_url:
+                        controls = await get_interactive_elements(ctx.page)
+                        if pending.type == HandoffType.MISSING_INFO:
+                            index = (pending.proposed_action or {}).get("index")
+                            original = next((e for e in ctx.state.dom_elements if e.index == index), None)
+                            if original and any(
+                                (e.tag, e.id, e.name, e.label) == (original.tag, original.id, original.name, original.label)
+                                and not e.value for e in controls
+                            ):
+                                raise ValueError("Complete the requested field in Task view before resuming.")
+                        elif pending.field_key != "practice_otp":
+                            if any(self._find_otp_input([e]) and not e.value for e in controls):
+                                raise ValueError("Complete the OTP field in Task view before resuming.")
+            self._pending_handoff(ctx, reply.handoff_id)
+            ctx.handoff_reply = reply
+            pending.resolved = True
+            pending.approved = reply.approved
+            pending.user_value = "***" if reply.value else None
+            ctx.handoff_event.set()
         await self._broadcast(task_id)
         return ctx.state
 
@@ -205,6 +264,7 @@ class TaskOrchestrator:
         return ctx.state
 
     async def _wait_for_handoff(self, ctx: _RuntimeContext, handoff: HandoffRequest) -> HandoffResponse | None:
+        ctx.handoff_url = ctx.page.url if ctx.page else ""
         ctx.state.status = TaskStatus.AWAITING_HANDOFF
         ctx.state.active_worker = None
         ctx.state.pending_handoff = handoff
@@ -213,7 +273,28 @@ class TaskOrchestrator:
         self._append_message(ctx, "saathi", handoff.description, handoff=handoff)
         await self._broadcast(ctx.state.id)
 
-        await ctx.handoff_event.wait()
+        # A portal can repaint or navigate after a click. Refresh the handoff
+        # independently of input delivery so typing doesn't wait on screenshots.
+        while not ctx.handoff_event.is_set():
+            try:
+                await asyncio.wait_for(ctx.handoff_event.wait(), timeout=0.3)
+            except asyncio.TimeoutError:
+                page = ctx.page
+                if not page or not self._sockets.get(ctx.state.id):
+                    continue
+                if page.is_closed():
+                    raise RuntimeError("The task browser closed during the handoff.")
+                frame = await capture_screenshot_b64(page, timeout=1500)
+                if ctx.handoff_event.is_set() or frame is None:
+                    continue
+                if frame != ctx.state.screenshot_b64 or page.url != ctx.state.current_url:
+                    ctx.state.screenshot_b64 = frame
+                    ctx.state.current_url = page.url
+                    try:
+                        ctx.state.page_title = await page.title()
+                    except PlaywrightError:
+                        pass  # Navigation may replace the document between frames.
+                    await self._broadcast(ctx.state.id)
         if ctx.stop_event.is_set():
             return None
 
@@ -312,6 +393,7 @@ class TaskOrchestrator:
                 browser = await p.chromium.launch(headless=True)
                 try:
                     page = await browser.new_page(viewport={"width": 1200, "height": 820})
+                    ctx.page = page
                     await page.goto(ctx.state.start_url, wait_until="domcontentloaded", timeout=15000)
 
                     if is_practice_portal(ctx.state.start_url) and is_pan_status_goal(ctx.state.goal):
@@ -352,8 +434,11 @@ class TaskOrchestrator:
                                 await self._broadcast(ctx.state.id)
                                 return
                             if interruption.type == HandoffType.OTP:
-                                if not (reply.value or "").strip():
-                                    raise ValueError("An OTP is required to continue.")
+                                # Manual input may have submitted the OTP or navigated away.
+                                if not (reply.value or "").strip() or page.url != signals.url:
+                                    history.append("User completed the OTP handoff in Task view.")
+                                    continue
+                                elements = await get_interactive_elements(page)
                                 otp_input = self._find_otp_input(elements)
                                 if otp_input is not None:
                                     await execute_action(
@@ -365,8 +450,11 @@ class TaskOrchestrator:
                                     resolved_otp_urls.add(signals.url)
                                     history.append("OTP entered via user handoff -> ok")
                                     self._append_message(ctx, "user", "Provided OTP code and resumed workflow.")
-                                else:
+                                elif not interruption.manual_input_received:
                                     raise ValueError("Could not identify the OTP field on this page.")
+                                continue
+                            if interruption.type == HandoffType.LOGIN:
+                                history.append("User completed the password step in Task view.")
                                 continue
                             if interruption.type == HandoffType.CAPTCHA:
                                 resolved_captcha_urls.add(signals.url)
@@ -426,7 +514,9 @@ class TaskOrchestrator:
 
                             current_elements = await get_interactive_elements(page)
                             current = await inspect_page_signals(page, current_elements, ctx.state.goal)
-                            if current != signals or current_elements != observed_elements:
+                            if (current.model_dump(exclude={"scroll_y"}) != signals.model_dump(exclude={"scroll_y"})
+                                    or current_elements != observed_elements):
+                                attempts.discard(fingerprint)
                                 history.append("The page changed during approval. Recheck the target.")
                                 continue
 
@@ -472,6 +562,7 @@ class TaskOrchestrator:
                         self._append_message(ctx, "system", "Reached maximum step limit without portal confirmation.")
                         await self._broadcast(ctx.state.id)
                 finally:
+                    ctx.page = None
                     with contextlib.suppress(Exception):
                         await browser.close()
 
@@ -484,6 +575,7 @@ class TaskOrchestrator:
             ctx.state.status = TaskStatus.FAILED
             ctx.state.error = str(exc)
             ctx.state.active_worker = None
+            ctx.state.pending_handoff = None
             self._append_message(ctx, "system", f"Orchestrator error: {exc}")
             await self._broadcast(ctx.state.id)
 
