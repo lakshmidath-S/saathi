@@ -4,13 +4,17 @@ import TopBar from "./components/TopBar";
 import ChatPanel from "./components/ChatPanel";
 import LiveWorkspacePanel from "./components/LiveWorkspacePanel";
 import WorkersModal from "./components/WorkersModal";
+import PortalPicker, { portalAddress } from "./components/PortalPicker";
 
 export default function App() {
   const [workers, setWorkers] = useState([]);
   const [vault, setVault] = useState(null);
   const [revealVault, setRevealVault] = useState(false);
   const [task, setTask] = useState(null);
-  const [startUrl, setStartUrl] = useState("/sim-portal");
+  const [portals, setPortals] = useState(null);
+  const [choice, setChoice] = useState("practice");
+  const [custom, setCustom] = useState("");
+  const startUrl = choice === "custom" ? custom : portals?.[choice + "_url"];
   const [mode, setMode] = useState("ui_demo");
   const [workersOpen, setWorkersOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -19,11 +23,22 @@ export default function App() {
   const socketRef = useRef(null);
 
   useEffect(() => {
+    Promise.all([api.getPortals(), api.getActiveTask()]).then(([options, active]) => {
+      setPortals(options);
+      const url = active?.start_url || options.default_url;
+      const local = url === options.local_url || url === portalAddress(options.local_url);
+      if (local) setChoice("local");
+      else if (url !== options.practice_url) {
+        setCustom(url);
+        setChoice("custom");
+      }
+      if (active) {
+        setTask(active);
+        setMode(active.mode);
+      }
+    }).catch((err) => setErrorBanner(err.message));
     api.getWorkers(false).then(setWorkers).catch(() => {});
     api.getVault(false).then(setVault).catch(() => {});
-    api.getActiveTask().then((t) => {
-      if (t) setTask(t);
-    }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -44,6 +59,10 @@ export default function App() {
   };
 
   const handleStartTask = async (goal) => {
+    if (!portalAddress(startUrl)) {
+      setErrorBanner("Choose a portal and enter a valid HTTP or HTTPS address.");
+      return;
+    }
     setBusy(true);
     setErrorBanner(null);
     try {
@@ -139,21 +158,24 @@ export default function App() {
         </div>
       )}
 
-      <main className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-12">
-        <div className="h-full overflow-hidden lg:col-span-5">
+      <main className="grid min-h-0 flex-1 grid-cols-1 grid-rows-2 overflow-hidden lg:grid-cols-12 lg:grid-rows-1">
+        <div className="flex min-h-0 flex-col overflow-hidden lg:col-span-5">
+          <PortalPicker portals={portals} choice={choice} onChoice={setChoice} custom={custom} onCustom={setCustom}
+            locked={busy || ["running", "awaiting_handoff"].includes(task?.status)} />
           <ChatPanel
             task={task}
-            startUrl={startUrl}
-            onStartUrlChange={setStartUrl}
+            choice={choice}
             onStartTask={handleStartTask}
             onSendFollowup={handleSendFollowup}
             onResolveHandoff={handleResolveHandoff}
-            busy={busy}
+            busy={busy || !portals}
           />
         </div>
         <div className="h-full overflow-hidden lg:col-span-7">
           <LiveWorkspacePanel
             task={task}
+            startUrl={startUrl}
+            choice={choice}
             vault={vault}
             revealVault={revealVault}
             onToggleRevealVault={handleToggleRevealVault}

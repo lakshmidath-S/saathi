@@ -1,13 +1,20 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import PortalView from "./PortalView";
 
 export default function LiveWorkspacePanel({
   task,
+  startUrl,
+  choice,
   vault,
   revealVault,
   onToggleRevealVault,
   onUpdateVaultField,
 }) {
-  const [activeTab, setActiveTab] = useState("browser");
+  const [activeTab, setActiveTab] = useState("portal");
+  useEffect(() => { setActiveTab("portal"); }, [choice]);
+  useEffect(() => {
+    if (task?.id) setActiveTab("browser");
+  }, [task?.id, task?.pending_handoff?.id]);
   const [editingKey, setEditingKey] = useState(null);
   const [editValue, setEditValue] = useState("");
 
@@ -23,10 +30,11 @@ export default function LiveWorkspacePanel({
   return (
     <section className="flex h-full flex-col bg-slate-950">
       {/* Tabs */}
-      <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/50 px-4 py-2">
-        <div className="flex gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/50 px-4 py-2">
+        <div className="flex flex-wrap gap-1.5">
           {[
-            { id: "browser", label: "Live Navigation" },
+            { id: "portal", label: "Browse portal" },
+            { id: "browser", label: "Task view" },
             { id: "dom", label: `DOM Elements (${elements.length})` },
             { id: "vault", label: "Vault Reference" },
           ].map((tab) => (
@@ -60,7 +68,10 @@ export default function LiveWorkspacePanel({
       </div>
 
       {/* Tab Content */}
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div className={activeTab === "portal" ? "h-full" : "hidden"}>
+          <PortalView key={choice} url={startUrl} practice={choice === "practice"} local={choice === "local"} />
+        </div>
         {activeTab === "browser" && (
           <div className="flex h-full flex-col gap-3">
             {/* Browser URL Bar */}
@@ -88,10 +99,13 @@ export default function LiveWorkspacePanel({
                 />
               ) : (
                 <div className="max-w-sm p-6 text-center text-xs text-slate-400">
-                  <p className="font-semibold text-slate-200">Live Website Viewport</p>
+                  <p className="font-semibold text-slate-200">
+                    {task?.status === "running" ? "Opening the portal…" : task?.status === "failed" ? "Portal session failed" : "Task browser"}
+                  </p>
                   <p className="mt-1 leading-relaxed">
-                    Start a task from the chat panel to watch Playwright navigate the portal,
-                    extract DOM fields, and pause for human handoffs in real time.
+                    {task?.status === "failed" ? "See the task message for details." :
+                      task?.status === "running" ? "The first screenshot will appear when the page is ready." :
+                      "Start a task to follow Saathi’s browser session here."}
                   </p>
                 </div>
               )}

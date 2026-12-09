@@ -32,6 +32,8 @@ from saathi.models import (
     WorkerRole,
 )
 from saathi.policy import PolicyEngine
+from saathi.portals import is_pan_status_goal, is_practice_portal, resolve_portal
+from saathi.sim_portal.pan import run_pan_check
 from saathi.vault.interface import VaultProvider
 from saathi.workers.router import WorkerRouter
 
@@ -116,16 +118,11 @@ class TaskOrchestrator:
         )
 
     async def start_task(self, req: TaskStartRequest) -> TaskState:
+        start_url = resolve_portal(req.start_url, self.base_server_url)
         if self._active_task_id and self._active_task_id in self._tasks:
             prev = self._tasks[self._active_task_id]
             if prev.state.status in (TaskStatus.RUNNING, TaskStatus.AWAITING_HANDOFF):
                 await self.stop_task(self._active_task_id, reason="Replaced by new task request.")
-
-        raw_url = (req.start_url or "/sim-portal").strip()
-        if raw_url.startswith("/"):
-            start_url = f"{self.base_server_url}{raw_url}"
-        else:
-            start_url = raw_url
 
         task_id = str(uuid.uuid4())[:8]
         state = TaskState(
@@ -141,7 +138,9 @@ class TaskOrchestrator:
         self._append_message(
             ctx,
             "saathi",
-            f"Starting workflow in {req.mode.value} mode at {start_url}. Vault keys stay local; only key names are shared with workers.",
+            "Starting guided PAN verification using the simulator’s practice record."
+            if is_practice_portal(start_url) and is_pan_status_goal(req.goal)
+            else f"Starting workflow in {req.mode.value} mode at {start_url}.",
         )
 
         self._tasks[task_id] = ctx
@@ -167,7 +166,7 @@ class TaskOrchestrator:
         ctx = self._tasks.get(task_id)
         if not ctx:
             raise KeyError(f"Task '{task_id}' not found")
-        if not ctx.state.pending_handoff or ctx.state.pending_handoff.id != reply.handoff_id:
+        if not ctx.state.pending_handoff or ctx.state.pending_handoff.id != reply.handoff_id or ctx.state.pending_handoff.resolved:
             raise ValueError("No matching pending handoff.")
 
         ctx.handoff_reply = reply
@@ -241,6 +240,21 @@ class TaskOrchestrator:
                 try:
                     page = await browser.new_page(viewport={"width": 1200, "height": 820})
                     await page.goto(ctx.state.start_url, wait_until="domcontentloaded", timeout=15000)
+
+                    if is_practice_portal(ctx.state.start_url) and is_pan_status_goal(ctx.state.goal):
+                        async def show_step(message: str) -> None:
+                            ctx.state.current_step += 1
+                            self._append_message(ctx, "saathi", message)
+                            await self._refresh_page_snapshot(ctx, page)
+                            await self._broadcast(ctx.state.id)
+
+                        status, result = await run_pan_check(page, show_step, lambda handoff: self._wait_for_handoff(ctx, handoff))
+                        ctx.state.status = status
+                        await show_step(result)
+                        return
+
+                    if is_practice_portal(ctx.state.start_url) and ctx.state.mode == ExecutionMode.UI_DEMO:
+                        raise ValueError("Guided practice supports Verify PAN Status. Open the portal to use another service, or choose worker mode.")
 
                     for step in range(1, ctx.state.max_steps + 1):
                         if ctx.stop_event.is_set():
@@ -350,18 +364,19 @@ class TaskOrchestrator:
                                 self._append_message(ctx, "user", f"Approved: {handoff.title}")
 
                         # 5. Execute locally in Playwright
+                        logged_action = {k: v for k, v in action.items() if k != "text"}
                         try:
                             outcome = await execute_action(page, action, elements, self.vault)
-                            history.append(f"{action} -> {outcome}")
+                            history.append(f"{logged_action} -> {outcome}")
                             ctx.state.step_logs.append(
-                                StepLog(step=step, worker_role=worker_role, action=action, outcome=outcome)
+                                StepLog(step=step, worker_role=worker_role, action=logged_action, outcome=outcome)
                             )
                             self._append_message(ctx, "saathi", f"Step {step}: {outcome}", worker_role=worker_role)
                         except Exception as exc:
                             err_msg = f"error: {exc}"
-                            history.append(f"{action} -> {err_msg}")
+                            history.append(f"{logged_action} -> {err_msg}")
                             ctx.state.step_logs.append(
-                                StepLog(step=step, worker_role=worker_role, action=action, outcome=err_msg)
+                                StepLog(step=step, worker_role=worker_role, action=logged_action, outcome=err_msg)
                             )
                             self._append_message(ctx, "system", f"Step {step} action error: {exc}")
 

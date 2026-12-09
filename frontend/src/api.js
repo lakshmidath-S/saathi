@@ -13,6 +13,7 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  getPortals: () => request("/api/portals"),
   getWorkers: (ping = false) => request(`/api/workers?ping=${ping}`),
   pingWorkers: () => request("/api/workers/ping", { method: "POST" }),
   updateWorker: (id, body) =>

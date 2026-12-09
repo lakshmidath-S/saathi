@@ -1,10 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 
-const STARTER_PROMPTS = [
-  "I want to apply for an income certificate.",
-  "Help me fill the simulated e-District income certificate form using my vault.",
-];
-
 function HandoffCard({ handoff, onResolve, disabled }) {
   const [inputValue, setInputValue] = useState("");
   const [saveToVault, setSaveToVault] = useState(true);
@@ -47,12 +42,16 @@ function HandoffCard({ handoff, onResolve, disabled }) {
           {needsTextInput && (
             <>
               <input
-                type="text"
+                type={handoff.type === "otp" ? "password" : "text"}
+                aria-label={handoff.type === "otp" ? "Verification code" : handoff.field_key}
+                inputMode={handoff.type === "otp" ? "numeric" : undefined}
+                maxLength={handoff.field_key === "practice_otp" ? 6 : undefined}
+                autoComplete="off"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder={
                   handoff.type === "otp"
-                    ? "Enter OTP code (e.g. 482910)"
+                    ? "Enter the verification code"
                     : `Enter value for ${handoff.field_key}`
                 }
                 disabled={disabled}
@@ -74,7 +73,8 @@ function HandoffCard({ handoff, onResolve, disabled }) {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={disabled || (needsTextInput && !inputValue.trim())}
+              disabled={disabled || (needsTextInput && !inputValue.trim()) ||
+                (handoff.field_key === "practice_otp" && !/^[0-9]{6}$/.test(inputValue))}
               onClick={() => handleSubmit(true)}
               className="rounded-md bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -86,7 +86,7 @@ function HandoffCard({ handoff, onResolve, disabled }) {
               onClick={() => handleSubmit(false)}
               className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 font-medium text-slate-300 hover:bg-slate-800"
             >
-              Decline / Skip
+              {handoff.field_key === "practice_otp" ? "Stop this check" : "Decline / Skip"}
             </button>
           </div>
         </div>
@@ -97,8 +97,7 @@ function HandoffCard({ handoff, onResolve, disabled }) {
 
 export default function ChatPanel({
   task,
-  startUrl,
-  onStartUrlChange,
+  choice,
   onStartTask,
   onSendFollowup,
   onResolveHandoff,
@@ -109,6 +108,8 @@ export default function ChatPanel({
 
   const messages = task?.messages || [];
   const isRunning = task?.status === "running" || task?.status === "awaiting_handoff";
+  const starter = choice === "practice" ? "Verify PAN Status" :
+    choice === "local" ? "Apply for an income certificate" : null;
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -127,52 +128,17 @@ export default function ChatPanel({
   };
 
   return (
-    <section className="flex h-full flex-col border-r border-slate-800 bg-slate-950">
-      {/* Portal URL bar */}
-      <div className="border-b border-slate-800 bg-slate-900/50 p-3">
-        <label className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400">
-          Target Portal URL
-        </label>
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={startUrl}
-            onChange={(e) => onStartUrlChange(e.target.value)}
-            placeholder="/sim-portal or https://..."
-            className="flex-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => onStartUrlChange("/sim-portal")}
-            className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] text-slate-300 hover:border-slate-500"
-          >
-            Sim Portal
-          </button>
-        </div>
-      </div>
-
+    <section className="flex min-h-0 flex-1 flex-col border-r border-slate-800 bg-slate-950">
       {/* Chat Stream */}
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
         {messages.length === 0 ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-xs text-slate-300">
-            <p className="font-semibold text-white">Welcome to Saathi</p>
-            <p className="mt-1 leading-relaxed text-slate-400">
-              Ask Saathi to complete an administrative workflow. Personal data stays inside the
-              Vault reference and is resolved locally by Playwright — workers only receive field
-              key names.
+          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-sm text-slate-300">
+            <h2 className="font-semibold text-white">{choice === "practice" ? "PAN verification" : "Start a task"}</h2>
+            <p className="mt-2 leading-relaxed">
+              {choice === "practice" ? "Saathi fills the fictional practice record. You enter the code from the simulator’s inbox and see the PAN status." :
+                choice === "local" ? "Practise an income certificate application with the local form and reference vault." :
+                "Enter a task for the selected portal below."}
             </p>
-            <div className="mt-3 flex flex-col gap-1.5">
-              {STARTER_PROMPTS.map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  onClick={() => onStartTask(prompt)}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-left text-xs text-indigo-300 hover:border-indigo-500/60 hover:bg-slate-900"
-                >
-                  “{prompt}”
-                </button>
-              ))}
-            </div>
           </div>
         ) : (
           messages.map((msg) => {
@@ -205,7 +171,7 @@ export default function ChatPanel({
                     <HandoffCard
                       handoff={msg.handoff}
                       onResolve={onResolveHandoff}
-                      disabled={busy}
+                      disabled={busy || task.pending_handoff?.id !== msg.handoff.id}
                     />
                   )}
                 </div>
@@ -218,6 +184,10 @@ export default function ChatPanel({
 
       {/* Chat Composer */}
       <form onSubmit={handleSend} className="border-t border-slate-800 bg-slate-900/60 p-3">
+        {!isRunning && starter && <button type="button" disabled={busy} onClick={() => onStartTask(starter)}
+          className="mb-2 w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50">
+          {starter}
+        </button>}
         <div className="flex gap-2">
           <input
             type="text"
@@ -226,7 +196,7 @@ export default function ChatPanel({
             placeholder={
               isRunning
                 ? "Send a note or use the handoff card above..."
-                : "Ask Saathi to handle a task (e.g. Apply for an income certificate)..."
+                : "Describe a task for this portal…"
             }
             className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
           />

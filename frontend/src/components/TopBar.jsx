@@ -87,6 +87,7 @@ export default function TopBar({
           <button
             type="button"
             onClick={() => onModeChange("workers")}
+            disabled={canStop}
             className={`rounded-md px-2.5 py-1 font-medium transition ${
               mode === "workers"
                 ? "bg-indigo-600 text-white"
@@ -98,13 +99,14 @@ export default function TopBar({
           <button
             type="button"
             onClick={() => onModeChange("ui_demo")}
+            disabled={canStop}
             className={`rounded-md px-2.5 py-1 font-medium transition ${
               mode === "ui_demo"
                 ? "bg-amber-600 text-white"
                 : "text-slate-400 hover:text-slate-200"
             }`}
           >
-            UI Test Mode
+            Guided practice
           </button>
         </div>
 

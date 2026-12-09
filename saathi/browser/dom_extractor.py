@@ -119,7 +119,11 @@ def format_elements_for_llm(elements: list[DOMElement]) -> str:
             attrs.append("required")
         if e.frame_index > 0:
             attrs.append(f"frame={e.frame_index}")
-        val_note = f' [val="{e.value}"]' if e.value else ""
+        val_note = ""
+        if e.type == "checkbox":
+            val_note = " [checked]" if e.value == "checked" else " [unchecked]"
+        elif e.value:
+            val_note = " [filled]"
         lines.append(f"[{e.index}] <{' '.join(attrs)}> {e.label}{val_note}")
     return "\n".join(lines)
 

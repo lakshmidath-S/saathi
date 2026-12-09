@@ -143,7 +143,7 @@ Available vault document keys (use upload_document for file inputs):
 
 Rules:
 - Fill empty required fields one at a time using fill_field or upload_document.
-- Skip fields that already show a filled [val="..."] value unless replacing an error.
+- Skip fields marked [filled] unless replacing an error.
 - Use submit_form (never plain click) for final submission buttons.
 - Pick exactly one tool call per turn.
 """

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<title>Practice portal test fixture</title>
+<main><a href="#/pre-login/verifyYourPAN">Verify PAN Status</a></main>
+<dialog><h2>Practice tools</h2></dialog>
+<script>
+  const main = document.querySelector("main");
+  const dialog = document.querySelector("dialog");
+  const formRoute = "#/pre-login/verifyYourPAN";
+  function openTools() {
+    dialog.innerHTML = '<button onclick="fillRecord()">Fill practice record</button>';
+    dialog.showModal();
+  }
+  function fillRecord() {
+    main.querySelector("input").value = "Fictional record";
+    dialog.close();
+  }
+  function openInbox() {
+    dialog.innerHTML = '<h2>Practice inbox</h2><p>012345</p><button onclick="dialog.close()">Return to verification</button>';
+    dialog.showModal();
+  }
+  function validate() {
+    const digits = Array.from(main.querySelectorAll("input"), field => field.value).join("");
+    if (digits === "012345") location.hash = formRoute + "/status";
+    else {
+      main.querySelectorAll("input").forEach(field => { field.value = ""; });
+      main.querySelector("[role=alert]").textContent = "Incorrect OTP.";
+    }
+  }
+  window.addEventListener("hashchange", () => {
+    if (location.hash.endsWith("/status")) {
+      main.innerHTML = '<h1>PAN Status</h1><div role="status"><strong>PAN is active.</strong></div>';
+    } else if (location.hash.endsWith("/verification")) {
+      main.innerHTML = '<button onclick="openInbox()">Open practice inbox</button>' +
+        Array.from({length: 6}, (_, i) => '<input maxlength="1" aria-label="OTP digit ' + (i+1) + '">').join("") +
+        '<p role="alert"></p><button onclick="validate()">Validate</button>';
+      main.oninput = () => { main.querySelector("[role=alert]").textContent = ""; };
+    } else {
+      main.innerHTML = '<h1>Verify PAN Status</h1><button onclick="openTools()">Practice tools</button>' +
+        '<input required><button id="next">Continue</button>';
+      main.querySelector("#next").onclick = () => {
+        if (main.querySelector("input").value) location.hash = formRoute + "/verification";
+      };
+    }
+  });
+</script>
+</html>

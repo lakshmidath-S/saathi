@@ -14,6 +14,7 @@ from saathi.config import ROOT_DIR, load_workers, save_workers
 from saathi.models import HandoffResponse, TaskStartRequest
 from saathi.orchestrator import TaskOrchestrator
 from saathi.policy import PolicyEngine
+from saathi.portals import LOCAL_URL, PRACTICE_URL, default_portal
 from saathi.sim_portal import router as sim_portal_router
 from saathi.vault import ReferenceVault
 from saathi.workers import WorkerRouter
@@ -22,7 +23,7 @@ app = FastAPI(title="Saathi Control Plane", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -52,6 +53,11 @@ class ChatMessageRequest(BaseModel):
 @app.get("/api/health")
 async def health() -> dict:
     return {"status": "ok", "service": "saathi"}
+
+
+@app.get("/api/portals")
+async def get_portals():
+    return {"default_url": default_portal(), "practice_url": PRACTICE_URL, "local_url": LOCAL_URL}
 
 
 @app.get("/api/workers")
@@ -100,7 +106,10 @@ async def get_active_task():
 
 @app.post("/api/tasks")
 async def start_task(req: TaskStartRequest):
-    return await orchestrator.start_task(req)
+    try:
+        return await orchestrator.start_task(req)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/api/tasks/{task_id}")

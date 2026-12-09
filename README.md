@@ -35,6 +35,7 @@ frontend/                     React 18 + Vite + Tailwind CSS outer interface
 ```powershell
 # 1. Install backend dependencies (inside venv)
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m playwright install chromium
 
 # 2. Build frontend (or run `npm run dev` inside frontend/ for HMR)
 cd frontend
@@ -46,3 +47,18 @@ cd ..
 .\venv\Scripts\python.exe main.py
 # (Or double-click Saathi.bat to launch with no console window)
 ```
+
+## Using the e-Filing simulator
+
+Saathi opens the [hosted e-Filing practice portal](https://saathi-pan-practice.adaptablejewel17.chatgpt.site/) by default. **Browse portal** lets you use its services directly. **Go to** opens the homepage, PAN form, or full service directory. **Open in browser** provides a separate window.
+
+Choose **Verify PAN Status** to start a guided task. Saathi opens a fresh browser session, fills the simulator’s fictional record and displays that session’s practice inbox in **Task view**. Enter its six-digit code in the chat handoff. The task completes when the portal shows **PAN is active.** This workflow runs locally in either execution mode and requires an internet connection to the simulator. Other simulation services can be used directly in **Browse portal**.
+
+For a different destination, use **Target portal** to select the local income certificate demo or enter a custom URL. To change the startup default, set the environment variable before launching Saathi. For example, in PowerShell:
+
+```powershell
+$env:SAATHI_PORTAL_URL = "/sim-portal"
+.\venv\Scripts\python.exe main.py
+```
+
+An API request to `POST /api/tasks` can still supply `start_url` for an individual task. The guided PAN workflow applies only to the hosted simulator.
