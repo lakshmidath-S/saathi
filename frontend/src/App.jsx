@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
-import { api, connectTaskSocket } from "./api";
+import React, { useEffect, useState } from "react";
+import { api, connectTaskSocket, newerTaskSnapshot, taskIsActive } from "./api";
 import TopBar from "./components/TopBar";
 import ChatPanel from "./components/ChatPanel";
 import LiveWorkspacePanel from "./components/LiveWorkspacePanel";
@@ -20,10 +20,13 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [errorBanner, setErrorBanner] = useState(null);
-  const socketRef = useRef(null);
+  const [reconnecting, setReconnecting] = useState(false);
+  const activeTaskId = taskIsActive(task) ? task.id : null;
 
   useEffect(() => {
+    let cancelled = false;
     Promise.all([api.getPortals(), api.getActiveTask()]).then(([options, active]) => {
+      if (cancelled) return;
       setPortals(options);
       const url = active?.start_url || options.default_url;
       const local = url === options.local_url || url === portalAddress(options.local_url);
@@ -36,22 +39,25 @@ export default function App() {
         setTask(active);
         setMode(active.mode);
       }
-    }).catch((err) => setErrorBanner(err.message));
+    }).catch((err) => { if (!cancelled) setErrorBanner(err.message); });
     api.getWorkers(false).then(setWorkers).catch(() => {});
     api.getVault(false).then(setVault).catch(() => {});
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
-    if (!task?.id) return;
-    if (socketRef.current) {
-      socketRef.current.close();
-    }
-    const ws = connectTaskSocket(task.id, (nextState) => {
-      setTask(nextState);
-    });
-    socketRef.current = ws;
+    setReconnecting(false);
+    if (!activeTaskId) return;
+    const ws = connectTaskSocket(activeTaskId,
+      (snapshot) => setTask((current) => newerTaskSnapshot(current, snapshot)),
+      setReconnecting,
+      () => {
+        setTask((current) => current?.id === activeTaskId ? null : current);
+        setErrorBanner("The server no longer has this task. You can start a new one.");
+      },
+    );
     return () => ws.close();
-  }, [task?.id]);
+  }, [activeTaskId]);
 
   const refreshVault = async (nextReveal = revealVault) => {
     const snap = await api.getVault(nextReveal);
@@ -80,7 +86,7 @@ export default function App() {
     setBusy(true);
     try {
       const updated = await api.sendMessage(task.id, text);
-      setTask(updated);
+      setTask((current) => newerTaskSnapshot(current, updated));
     } catch (err) {
       setErrorBanner(err.message);
     } finally {
@@ -93,7 +99,7 @@ export default function App() {
     setBusy(true);
     try {
       const updated = await api.submitHandoff(task.id, reply);
-      setTask(updated);
+      setTask((current) => newerTaskSnapshot(current, updated));
       await refreshVault();
     } catch (err) {
       setErrorBanner(err.message);
@@ -107,7 +113,7 @@ export default function App() {
     setStopping(true);
     try {
       const stopped = await api.stopTask(task.id);
-      setTask(stopped);
+      setTask((current) => newerTaskSnapshot(current, stopped));
     } catch (err) {
       setErrorBanner(err.message);
     } finally {
@@ -149,6 +155,12 @@ export default function App() {
         stopping={stopping}
       />
 
+      {activeTaskId && reconnecting && (
+        <div role="status" className="border-b border-amber-500/40 bg-amber-950/60 px-4 py-1.5 text-xs text-amber-200">
+          Reconnecting to live task updates…
+        </div>
+      )}
+
       {errorBanner && (
         <div className="flex items-center justify-between border-b border-rose-500/40 bg-rose-950/60 px-4 py-1.5 text-xs text-rose-200">
           <span>{errorBanner}</span>
@@ -161,7 +173,7 @@ export default function App() {
       <main className="grid min-h-0 flex-1 grid-cols-1 grid-rows-2 overflow-hidden lg:grid-cols-12 lg:grid-rows-1">
         <div className="flex min-h-0 flex-col overflow-hidden lg:col-span-5">
           <PortalPicker portals={portals} choice={choice} onChoice={setChoice} custom={custom} onCustom={setCustom}
-            locked={busy || ["running", "awaiting_handoff"].includes(task?.status)} />
+            locked={busy || Boolean(activeTaskId)} />
           <ChatPanel
             task={task}
             choice={choice}

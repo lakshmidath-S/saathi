@@ -9,7 +9,7 @@ main.py                       Desktop application entrypoint (supports --headles
 Saathi.bat                    Double-click Windows desktop launcher (no terminal window)
 workers.json                  Worker configuration (Reasoning + Vision machines)
 saathi/
-  desktop.py                  Native Windows desktop shell (WebView2 via pywebview)
+  desktop.py                  Native desktop shell (pywebview)
   models.py                   Shared task, worker, DOM, vault, and handoff schemas
   config.py                   Worker cluster configuration loader/saver
   vault/interface.py          VaultProvider contract + ReferenceVault stub
@@ -30,7 +30,29 @@ frontend/                     React 18 + Vite + Tailwind CSS outer interface
 - **Deterministic policy gates:** Final submissions, legal declarations, sensitive fields, missing fields, OTP prompts, and CAPTCHAs always pause for explicit user handoff.
 - **Master Stop:** Immediately cancels the running orchestrator task and halts browser execution.
 
-## Running Locally
+## Running on Linux
+
+From the repository root, use the Python environment that already contains the Saathi dependencies. With the interface built, start the controller and open `http://127.0.0.1:8000` in your browser.
+
+```sh
+python main.py --headless-api
+```
+
+For a fresh Linux checkout with Python, Node.js and npm installed, prepare the environment first.
+
+```sh
+python3 -m venv venv
+. venv/bin/activate
+python -m pip install -r requirements.txt
+python -m playwright install --with-deps chromium
+(cd frontend && npm ci && npm run build)
+```
+
+After updating the React interface, rebuild it with `(cd frontend && npm run build)` and restart the controller. To launch the native window from a graphical Linux session, use `python main.py`.
+
+The worker URLs in **Workers** are resolved by the Linux controller. Use `http://127.0.0.1:11434` for Ollama on that machine, or the worker’s LAN address for Ollama on another machine. Set the model name for each role to the name on its worker. Worker settings are saved in `workers.local.json`.
+
+## Running on Windows
 
 ```powershell
 # 1. Install backend dependencies (inside venv)
@@ -54,7 +76,7 @@ Saathi opens the [hosted e-Filing practice portal](https://saathi-pan-practice.a
 
 Choose **Verify PAN Status** to start a guided task. Saathi opens a fresh browser session, fills the simulator’s fictional record and displays that session’s practice inbox in **Task view**. Enter its six-digit code in the chat handoff. The task completes when the portal shows **PAN is active.** This workflow runs locally in either execution mode and requires an internet connection to the simulator. Other simulation services can be used directly in **Browse portal**.
 
-For a different destination, use **Target portal** to select the local income certificate demo or enter a custom URL. To change the startup default, set the environment variable before launching Saathi. For example, in PowerShell:
+For a different destination, use **Target portal** to select the local income certificate demo or enter a custom URL. On Linux, launch with the local demo as the default using `SAATHI_PORTAL_URL=/sim-portal python main.py --headless-api`. In PowerShell, set the same variable before launching Saathi.
 
 ```powershell
 $env:SAATHI_PORTAL_URL = "/sim-portal"

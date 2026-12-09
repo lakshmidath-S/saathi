@@ -120,7 +120,7 @@ REASONING_TOOLS = [
         "type": "function",
         "function": {
             "name": "finish",
-            "description": "Call only when confirmation/receipt is visible or the agent is stuck.",
+            "description": "End the task as soon as the requested goal is satisfied, including navigation or a status lookup. Return success=false if blocked.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -142,6 +142,8 @@ Available vault document keys (use upload_document for file inputs):
 {doc_keys}
 
 Rules:
+- Check the requested end state before choosing another action. If it is already reached, call finish(success=true) now with the result.
+- A lookup or navigation goal does not require submitting a form. If you cannot make progress, call finish(success=false) with the reason.
 - Fill empty required fields one at a time using fill_field or upload_document.
 - Skip fields marked [filled] unless replacing an error.
 - Use submit_form (never plain click) for final submission buttons.
@@ -265,36 +267,79 @@ class WorkerRouter:
         if not tool_calls:
             raise RuntimeError(f"Reasoning worker '{worker.model}' returned no tool call.")
 
+        # Act on one proposal per observation even when a worker batches calls.
         fn = tool_calls[0]["function"]
+        name = fn.get("name")
+        spec = next((t["function"] for t in REASONING_TOOLS if t["function"]["name"] == name), None)
+        if spec is None:
+            raise ValueError("The reasoning worker requested an unknown action.")
         args = fn.get("arguments", {})
         if isinstance(args, str):
             args = json.loads(args)
-        return WorkerRole.REASONING, {"tool": fn["name"], **args}
+        params = spec["parameters"]
+        if not isinstance(args, dict) or not set(params["required"]).issubset(args):
+            raise ValueError(f"The worker returned incomplete arguments for {name}.")
+        validated = {}
+        for key, field in params["properties"].items():
+            value = args[key]
+            expected = {"string": str, "integer": int, "boolean": bool}[field["type"]]
+            if expected is bool and isinstance(value, str) and value.lower() in {"true", "false"}:
+                value = value.lower() == "true"
+            if expected is int and isinstance(value, str) and value.isascii() and value.isdigit():
+                value = int(value)
+            if type(value) is not expected or ("enum" in field and value not in field["enum"]):
+                raise ValueError(f"The worker returned an invalid {key} for {name}.")
+            validated[key] = value
+        if "index" in validated and not any(e.index == validated["index"] and not e.disabled for e in elements):
+            raise ValueError("The worker selected a missing or disabled control.")
+        return WorkerRole.REASONING, {"tool": name, **validated}
 
-    async def vision_fallback(self, screenshot_b64: str, goal: str, elements: list[DOMElement]) -> dict[str, Any]:
-        """Hook for Machine 2 (Vision worker) when DOM extraction lacks labels."""
+    async def vision_fallback(self, images: list[tuple[int, str]]) -> dict[int, str]:
+        """Ask the vision worker to name indexed control crops it recognizes."""
+        if not images:
+            return {}
         worker = self.get_worker(WorkerRole.VISION)
         if not worker.enabled:
             raise RuntimeError("Vision worker (Machine 2) is disabled.")
 
+        indices = [str(index) for index, _ in images]
         payload = {
             "model": worker.model,
             "stream": False,
+            "format": {
+                "type": "object",
+                "properties": {index: {"type": "string", "maxLength": 64} for index in indices},
+                "additionalProperties": False,
+            },
             "messages": [
                 {
                     "role": "user",
                     "content": (
-                        f"Identify unlabeled interactive controls for goal: {goal}. "
-                        f"DOM currently found {len(elements)} elements. Return concise JSON."
+                        f"These isolated control images have IDs {', '.join(indices)}, in image order. "
+                        "Identify the visual function of each recognizable icon in a few words. "
+                        "Return a JSON object mapping its ID to its plain-text label. "
+                        "Omit any control whose function is unclear."
                     ),
-                    "images": [screenshot_b64],
+                    "images": [image for _, image in images],
                 }
             ],
         }
         async with httpx.AsyncClient(timeout=45.0) as client:
             resp = await client.post(f"{worker.host_url.rstrip('/')}/api/chat", json=payload)
             resp.raise_for_status()
-            return resp.json().get("message", {})
+            response = resp.json()
+        message = response.get("message") if isinstance(response, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, str):
+            raise ValueError("Vision worker returned no labels.")
+        labels = json.loads(content)
+        if not isinstance(labels, dict):
+            raise ValueError("Vision worker returned an invalid label map.")
+        return {
+            int(index): label.strip() for index, label in labels.items()
+            if index in indices and isinstance(label, str) and label.isprintable()
+            and 0 < len(label.strip()) <= 64
+        }
 
     @staticmethod
     def _demo_decide(

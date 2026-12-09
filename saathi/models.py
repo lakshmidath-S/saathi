@@ -114,6 +114,8 @@ class PageSignals(BaseModel):
     has_captcha: bool = False
     confirmation_reference: str | None = None
     confirmation_text: str | None = None
+    result_context: str = ""
+    scroll_y: int = 0
 
 
 class VaultFieldView(BaseModel):
@@ -163,6 +165,7 @@ class TaskState(BaseModel):
     start_url: str
     mode: ExecutionMode
     status: TaskStatus = TaskStatus.IDLE
+    revision: int = 0
     current_step: int = 0
     max_steps: int = 25
     active_worker: WorkerRole | None = None

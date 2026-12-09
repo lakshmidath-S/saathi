@@ -148,11 +148,18 @@ async def master_stop(task_id: str):
 
 @app.websocket("/ws/tasks/{task_id}")
 async def task_ws(websocket: WebSocket, task_id: str):
-    await orchestrator.register_socket(task_id, websocket)
     try:
+        orchestrator.get_task(task_id)
+    except KeyError:
+        await websocket.close(code=1008)
+        return
+    try:
+        await orchestrator.register_socket(task_id, websocket)
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:
+        pass
+    finally:
         orchestrator.unregister_socket(task_id, websocket)
 
 

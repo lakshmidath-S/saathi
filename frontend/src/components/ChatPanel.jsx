@@ -86,7 +86,7 @@ function HandoffCard({ handoff, onResolve, disabled }) {
               onClick={() => handleSubmit(false)}
               className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 font-medium text-slate-300 hover:bg-slate-800"
             >
-              {handoff.field_key === "practice_otp" ? "Stop this check" : "Decline / Skip"}
+              {handoff.field_key === "practice_otp" ? "Stop this check" : "Decline & Stop"}
             </button>
           </div>
         </div>
