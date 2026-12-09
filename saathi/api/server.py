@@ -174,6 +174,16 @@ async def task_ws(websocket: WebSocket, task_id: str):
         orchestrator.unregister_socket(task_id, websocket)
 
 
+@app.websocket("/ws/tasks/{task_id}/screen")
+async def task_screen(websocket: WebSocket, task_id: str):
+    try:
+        view = orchestrator.get_live_view(task_id)
+    except KeyError:
+        await websocket.close(code=1008)
+        return
+    await view.serve(websocket)
+
+
 # Serve built React frontend if present
 _FRONTEND_DIST = Path(ROOT_DIR) / "frontend" / "dist"
 if _FRONTEND_DIST.exists():

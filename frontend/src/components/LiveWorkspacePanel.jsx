@@ -23,6 +23,9 @@ export default function LiveWorkspacePanel({
 
   const elements = task?.dom_elements || [];
   const logs = task?.step_logs || [];
+  const plan = task?.plan || [];
+  const planStep = task?.plan_step ?? 0;
+  const active = task?.status === "running" || task?.status === "awaiting_handoff";
   const handoffId = inputEnabled && task?.status === "awaiting_handoff" && !task.pending_handoff?.resolved
     ? task.pending_handoff?.id : null;
 
@@ -58,17 +61,10 @@ export default function LiveWorkspacePanel({
           ))}
         </div>
 
-        {task && (
-          <div className="flex items-center gap-3 text-[11px] text-slate-400">
-            <span>
-              Step <strong className="text-slate-200">{task.current_step}</strong>/{task.max_steps}
-            </span>
-            {task.confirmation_reference && (
-              <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-300">
-                Ref: {task.confirmation_reference}
-              </span>
-            )}
-          </div>
+        {task?.confirmation_reference && (
+          <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+            Ref: {task.confirmation_reference}
+          </span>
         )}
       </div>
 
@@ -79,6 +75,20 @@ export default function LiveWorkspacePanel({
         </div>
         {(activeTab === "browser" || handoffId) && (
           <div className={activeTab === "browser" ? "flex h-full flex-col gap-3" : "hidden"}>
+            {plan.length > 0 && (
+              <details className="rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-xs">
+                <summary className="cursor-pointer text-slate-200">
+                  {planStep >= plan.length ? "Plan complete" :
+                    `Plan · ${planStep + 1} of ${plan.length} · ${plan[planStep]}`}
+                </summary>
+                <ol className="mt-2 max-h-28 list-decimal space-y-1 overflow-auto pl-5 text-slate-400">
+                  {plan.map((step, index) => (
+                    <li key={index} aria-current={index === planStep ? "step" : undefined}
+                      className={index === planStep ? "font-medium text-indigo-200" : ""}>{step}</li>
+                  ))}
+                </ol>
+              </details>
+            )}
             {/* Browser URL Bar */}
             <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs">
               <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-400">
@@ -96,19 +106,18 @@ export default function LiveWorkspacePanel({
 
             {/* Live Viewport Screenshot */}
             <div className="relative flex flex-1 items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-900/70">
-              {task?.screenshot_b64 ? (
-                <TaskViewport key={`${task.id}/${handoffId || "watch"}`}
+              {task ? (
+                <TaskViewport key={task.id}
                   task={task} handoffId={handoffId} onPendingChange={onInputPendingChange}
+                  streamActive={active && activeTab === "browser"}
                 />
               ) : (
                 <div className="max-w-sm p-6 text-center text-xs text-slate-400">
                   <p className="font-semibold text-slate-200">
-                    {task?.status === "running" ? "Opening the portal…" : task?.status === "failed" ? "Portal session failed" : "Task browser"}
+                    Task browser
                   </p>
                   <p className="mt-1 leading-relaxed">
-                    {task?.status === "failed" ? "See the task message for details." :
-                      task?.status === "running" ? "The first screenshot will appear when the page is ready." :
-                      "Start a task to follow Saathi’s browser session here."}
+                    Start a task to follow Saathi’s browser session here.
                   </p>
                 </div>
               )}

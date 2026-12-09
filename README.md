@@ -72,6 +72,10 @@ cd ..
 
 ## Using the e-Filing simulator
 
+**Task view** streams Chromium's viewport over a dedicated WebSocket while the browser is running. Navigation, scrolling and portal updates appear between agent actions. Each viewer acknowledges a decoded frame before receiving the newest one. If Chromium cannot start the screencast, connected viewers receive periodic stills. Completed tasks retain a final image.
+
+In worker mode, the reasoning model creates a plan from the goal and the visible controls. Expand the plan in Task view to see the milestones. The worker can finish as soon as the portal shows the requested outcome. Vision helps identify ambiguous controls using small control images. A repeated action on the same page or repeated attempts without completing a milestone stop the workflow. The guided PAN simulator uses its built-in verification sequence.
+
 During a handoff, **Task view** accepts clicks, scrolling and typing in the same browser session the agent was using. Click a field to focus it. Press **Esc** to return keyboard control to Saathi. After a CAPTCHA or login, use the handoff card to resume. For an OTP entered directly on the portal, choose **Continue from Task view**. The agent stays paused until you respond to the card.
 
 Saathi opens the [hosted e-Filing practice portal](https://saathi-pan-practice.adaptablejewel17.chatgpt.site/) by default. **Browse portal** lets you use its services directly. **Go to** opens the homepage, PAN form, or full service directory. **Open in browser** provides a separate window.

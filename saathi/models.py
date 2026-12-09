@@ -203,7 +203,8 @@ class TaskState(BaseModel):
     status: TaskStatus = TaskStatus.IDLE
     revision: int = 0
     current_step: int = 0
-    max_steps: int = 25
+    plan: list[str] = Field(default_factory=list)
+    plan_step: int = 0
     active_worker: WorkerRole | None = None
     current_url: str = ""
     page_title: str = ""
