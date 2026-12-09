@@ -1,23 +1,53 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 export default function WorkersModal({ workers, open, onClose, onSaveWorker, onPingAll }) {
   const [drafts, setDrafts] = useState({});
+  const [savedId, setSavedId] = useState(null);
   const [pinging, setPinging] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setDrafts({});
+      setSavedId(null);
+    }
+  }, [open]);
 
   if (!open) return null;
 
   const getDraft = (w) => drafts[w.id] || { host_url: w.host_url, model: w.model, enabled: w.enabled };
 
+  const isDirty = (w) => {
+    const d = getDraft(w);
+    return d.host_url !== w.host_url || d.model !== w.model || d.enabled !== w.enabled;
+  };
+
   const setField = (id, field, value, base) => {
+    setSavedId(null);
     setDrafts((prev) => ({
       ...prev,
       [id]: { ...(prev[id] || { host_url: base.host_url, model: base.model, enabled: base.enabled }), [field]: value },
     }));
   };
 
+  const handleSave = async (w) => {
+    await onSaveWorker(w.id, getDraft(w));
+    setDrafts((prev) => {
+      const next = { ...prev };
+      delete next[w.id];
+      return next;
+    });
+    setSavedId(w.id);
+  };
+
   const handlePing = async () => {
     setPinging(true);
     try {
+      for (const w of workers) {
+        if (isDirty(w)) {
+          await onSaveWorker(w.id, getDraft(w));
+        }
+      }
+      setDrafts({});
       await onPingAll();
     } finally {
       setPinging(false);
@@ -48,6 +78,7 @@ export default function WorkersModal({ workers, open, onClose, onSaveWorker, onP
         <div className="space-y-3 p-5">
           {workers.map((w) => {
             const d = getDraft(w);
+            const dirty = isDirty(w);
             return (
               <div
                 key={w.id}
@@ -59,6 +90,16 @@ export default function WorkersModal({ workers, open, onClose, onSaveWorker, onP
                     <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] uppercase text-indigo-300">
                       {w.role}
                     </span>
+                    {dirty && (
+                      <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                        Unsaved
+                      </span>
+                    )}
+                    {!dirty && savedId === w.id && (
+                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                        Saved
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <span
@@ -102,7 +143,7 @@ export default function WorkersModal({ workers, open, onClose, onSaveWorker, onP
                     />
                     <button
                       type="button"
-                      onClick={() => onSaveWorker(w.id, d)}
+                      onClick={() => handleSave(w)}
                       className="rounded bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-500"
                     >
                       Save
@@ -124,7 +165,7 @@ export default function WorkersModal({ workers, open, onClose, onSaveWorker, onP
             onClick={handlePing}
             className="rounded-lg bg-slate-800 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
           >
-            {pinging ? "Pinging..." : "Ping Worker Machines"}
+            {pinging ? "Saving & Pinging..." : "Save & Ping Workers"}
           </button>
         </div>
       </div>

@@ -244,7 +244,24 @@ class WorkerRouter:
             resp.raise_for_status()
             data = resp.json()
 
-        tool_calls = data.get("message", {}).get("tool_calls") or []
+            tool_calls = data.get("message", {}).get("tool_calls") or []
+            if not tool_calls:
+                retry_messages = [
+                    *payload["messages"],
+                    data.get("message") or {"role": "assistant", "content": ""},
+                    {
+                        "role": "user",
+                        "content": "You must respond with exactly one tool call from the provided tools (call finish if stuck).",
+                    },
+                ]
+                retry_resp = await client.post(
+                    f"{worker.host_url.rstrip('/')}/api/chat",
+                    json={**payload, "messages": retry_messages},
+                )
+                retry_resp.raise_for_status()
+                data = retry_resp.json()
+                tool_calls = data.get("message", {}).get("tool_calls") or []
+
         if not tool_calls:
             raise RuntimeError(f"Reasoning worker '{worker.model}' returned no tool call.")
 

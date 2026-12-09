@@ -53,6 +53,7 @@ EXTRACT_FRAME_JS = """
         return '';
     };
 
+    document.querySelectorAll('[data-agent-index]').forEach((el) => el.removeAttribute('data-agent-index'));
     const els = Array.from(document.querySelectorAll(SELECTOR)).filter(isVisible);
     return els.map((el, localIdx) => {
         const idx = startIndex + localIdx;
