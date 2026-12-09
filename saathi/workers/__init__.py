@@ -1,4 +1,4 @@
-"""3-machine independent model worker router."""
+"""Independent model worker router (Reasoning + Vision machines)."""
 
 from saathi.workers.router import WorkerRouter
 

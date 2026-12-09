@@ -30,10 +30,10 @@ export default function WorkersModal({ workers, open, onClose, onSaveWorker, onP
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
           <div>
             <h2 className="text-sm font-semibold text-white">
-              3-Machine Worker Cluster (1 Machine per Model)
+              Worker Cluster (1 Controller + 2 Model Machines)
             </h2>
             <p className="text-xs text-slate-400">
-              Point each role to its dedicated Windows LAN Ollama endpoint.
+              This machine handles UI, Vault, Policy &amp; Browser. Point each AI role to its dedicated LAN Ollama endpoint.
             </p>
           </div>
           <button
@@ -124,7 +124,7 @@ export default function WorkersModal({ workers, open, onClose, onSaveWorker, onP
             onClick={handlePing}
             className="rounded-lg bg-slate-800 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
           >
-            {pinging ? "Pinging..." : "Ping All 3 Machines"}
+            {pinging ? "Pinging..." : "Ping Worker Machines"}
           </button>
         </div>
       </div>

@@ -1,7 +1,7 @@
 [
   {
     "id": "machine-1",
-    "name": "Machine 1 · Reasoning",
+    "name": "Worker 1 · Reasoning",
     "role": "reasoning",
     "host_url": "http://localhost:11434",
     "model": "qwen3:14b",
@@ -9,18 +9,10 @@
   },
   {
     "id": "machine-2",
-    "name": "Machine 2 · Vision",
+    "name": "Worker 2 · Vision & Docs",
     "role": "vision",
     "host_url": "http://localhost:11434",
-    "model": "qwen2.5vl:7b",
-    "enabled": true
-  },
-  {
-    "id": "machine-3",
-    "name": "Machine 3 · Document",
-    "role": "document",
-    "host_url": "http://localhost:11434",
-    "model": "qwen2.5:7b",
+    "model": "qwen3-vl:8b",
     "enabled": true
   }
 ]

@@ -15,7 +15,6 @@ def utc_now_iso() -> str:
 class WorkerRole(str, Enum):
     REASONING = "reasoning"
     VISION = "vision"
-    DOCUMENT = "document"
 
 
 class WorkerStatus(str, Enum):

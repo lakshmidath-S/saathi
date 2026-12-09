@@ -7,13 +7,13 @@ Privacy-first personal AI assistant for completing government paperwork and onli
 ```text
 main.py                       Desktop application entrypoint (supports --headless-api)
 Saathi.bat                    Double-click Windows desktop launcher (no terminal window)
-workers.json                  3-machine worker configuration (1 machine per model)
+workers.json                  Worker configuration (Reasoning + Vision machines)
 saathi/
   desktop.py                  Native Windows desktop shell (WebView2 via pywebview)
   models.py                   Shared task, worker, DOM, vault, and handoff schemas
   config.py                   Worker cluster configuration loader/saver
   vault/interface.py          VaultProvider contract + ReferenceVault stub
-  workers/router.py           3-machine Ollama router (Reasoning, Vision, Document)
+  workers/router.py           Ollama worker router (Reasoning + Vision)
   browser/dom_extractor.py    Frame-aware DOM perception & OTP/CAPTCHA/receipt detection
   browser/actions.py          Playwright action executor with local vault resolution
   policy/engine.py            Deterministic approval, missing-info, OTP, CAPTCHA & submit gates
@@ -26,7 +26,7 @@ frontend/                     React 18 + Vite + Tailwind CSS outer interface
 ## Key Privacy & Safety Rules
 
 - **Key-indirection vault:** Inference workers only see field/document key names (`full_name`, `aadhaar_card`), never raw values. Substitution happens locally inside `saathi/browser/actions.py`.
-- **1 machine per model (3 workers):** Dedicated endpoints for `reasoning` (Machine 1), `vision` (Machine 2), and `document` (Machine 3), configurable from the UI.
+- **3-machine topology (1 controller + 2 AI workers):** This machine runs the UI, Vault, Policy Engine, and Playwright; dedicated LAN machines handle `reasoning` (`qwen3:14b`) and `vision` (`qwen3-vl:8b`, used for UI fallback and document scan extraction on upload).
 - **Deterministic policy gates:** Final submissions, legal declarations, sensitive fields, missing fields, OTP prompts, and CAPTCHAs always pause for explicit user handoff.
 - **Master Stop:** Immediately cancels the running orchestrator task and halts browser execution.
 

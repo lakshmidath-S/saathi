@@ -1,9 +1,9 @@
-"""3-machine independent model worker router.
+"""Independent model worker router (1 controller + 2 AI worker machines).
 
 Architecture:
-- Machine 1 (`reasoning`): Task planning, form field mapping, tool selection.
-- Machine 2 (`vision`): Visual fallback when DOM labels are missing/ambiguous.
-- Machine 3 (`document`): Document classification & field extraction stub/hook.
+- Controller PC: UI, Vault, Policy Engine, Playwright, and Orchestrator.
+- Worker 1 (`reasoning`): Task planning, form field mapping, tool selection.
+- Worker 2 (`vision`): Visual fallback for unlabeled controls & document scan OCR.
 
 Privacy invariant:
 Workers only ever receive `profile_keys` and `doc_keys` (names, never raw PII values).
@@ -150,7 +150,7 @@ Rules:
 
 
 class WorkerRouter:
-    """Dispatches specialized AI tasks to the 3 dedicated model machines."""
+    """Dispatches specialized AI tasks to the dedicated Reasoning and Vision machines."""
 
     def __init__(self, workers: list[WorkerNode]) -> None:
         self._workers: dict[WorkerRole, WorkerNode] = {w.role: w for w in workers}
@@ -278,17 +278,6 @@ class WorkerRouter:
             resp = await client.post(f"{worker.host_url.rstrip('/')}/api/chat", json=payload)
             resp.raise_for_status()
             return resp.json().get("message", {})
-
-    async def document_inspect(self, doc_key: str, target_fields: list[str]) -> dict[str, Any]:
-        """Hook for Machine 3 (Document worker) for classification/extraction."""
-        worker = self.get_worker(WorkerRole.DOCUMENT)
-        return {
-            "worker": worker.id,
-            "model": worker.model,
-            "doc_key": doc_key,
-            "target_fields": target_fields,
-            "status": "hook_ready",
-        }
 
     @staticmethod
     def _demo_decide(

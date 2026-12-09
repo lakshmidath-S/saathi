@@ -1,4 +1,4 @@
-"""Configuration and 3-machine worker registry persistence."""
+"""Configuration and worker registry persistence (1 controller + 2 model machines)."""
 
 from __future__ import annotations
 
@@ -16,11 +16,11 @@ DEFAULT_SIM_PORTAL_PATH = "/sim-portal"
 
 
 def default_workers() -> list[WorkerNode]:
-    """Default 1-machine-per-model topology for 3 LAN machines."""
+    """Default 1-machine-per-model topology for the 2 dedicated AI worker machines."""
     return [
         WorkerNode(
             id="machine-1",
-            name="Machine 1 · Reasoning",
+            name="Worker 1 · Reasoning",
             role=WorkerRole.REASONING,
             host_url="http://localhost:11434",
             model="qwen3:14b",
@@ -28,18 +28,10 @@ def default_workers() -> list[WorkerNode]:
         ),
         WorkerNode(
             id="machine-2",
-            name="Machine 2 · Vision",
+            name="Worker 2 · Vision & Docs",
             role=WorkerRole.VISION,
             host_url="http://localhost:11434",
-            model="qwen2.5vl:7b",
-            enabled=True,
-        ),
-        WorkerNode(
-            id="machine-3",
-            name="Machine 3 · Document",
-            role=WorkerRole.DOCUMENT,
-            host_url="http://localhost:11434",
-            model="qwen2.5:7b",
+            model="qwen3-vl:8b",
             enabled=True,
         ),
     ]
@@ -47,10 +39,13 @@ def default_workers() -> list[WorkerNode]:
 
 def load_workers() -> list[WorkerNode]:
     """Load worker machine config from local override or repository default."""
+    valid_roles = {r.value for r in WorkerRole}
     for path in (WORKERS_CONFIG_PATH, DEFAULT_WORKERS_PATH):
         if path.exists():
             raw = json.loads(path.read_text(encoding="utf-8"))
-            return [WorkerNode(**item) for item in raw]
+            workers = [WorkerNode(**item) for item in raw if item.get("role") in valid_roles]
+            if workers:
+                return workers
     workers = default_workers()
     save_workers(workers, path=DEFAULT_WORKERS_PATH)
     return workers

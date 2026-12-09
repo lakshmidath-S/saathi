@@ -1,4 +1,4 @@
-"""Workflow orchestrator connecting Chat, Vault, Policy, 3-Machine Workers, and Playwright."""
+"""Workflow orchestrator connecting Chat, Vault, Policy, Worker Router, and Playwright."""
 
 from __future__ import annotations
 

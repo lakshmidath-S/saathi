@@ -48,18 +48,18 @@ export default function TopBar({
             </span>
           </div>
           <p className="text-xs text-slate-400">
-            Privacy-first administrative assistant · 1 machine per model (3 workers)
+            Privacy-first administrative assistant · 1 controller + 2 AI workers
           </p>
         </div>
       </div>
 
-      {/* 3-Machine Cluster Status Strip */}
+      {/* Worker Cluster Status Strip */}
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={onOpenWorkers}
           className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950/70 px-2.5 py-1.5 text-xs text-slate-200 hover:border-slate-500"
-          title="Configure 3-machine endpoints"
+          title="Configure worker machine endpoints"
         >
           {workers.map((w) => {
             const isActive = task?.active_worker === w.role;
@@ -94,7 +94,7 @@ export default function TopBar({
                 : "text-slate-400 hover:text-slate-200"
             }`}
           >
-            3-Machine Ollama
+            Ollama Workers
           </button>
           <button
             type="button"
