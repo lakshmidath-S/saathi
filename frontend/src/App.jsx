@@ -69,28 +69,36 @@ export default function App() {
   const handleStartTask = async (goal) => {
     if (!portalAddress(startUrl)) {
       setErrorBanner("Choose a portal and enter a valid HTTP or HTTPS address.");
-      return;
+      return false;
     }
     setBusy(true);
     setErrorBanner(null);
     try {
       const created = await api.startTask(goal, startUrl, mode);
       setTask(created);
+      return true;
     } catch (err) {
       setErrorBanner(err.message);
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const handleSendFollowup = async (text) => {
-    if (!task?.id) return;
+  const handleSendFollowup = async (taskId, text) => {
+    if (task?.id !== taskId || !taskIsActive(task) || !task.can_steer || stopping) return false;
     setBusy(true);
     try {
-      const updated = await api.sendMessage(task.id, text);
+      const updated = await api.sendMessage(taskId, text);
       setTask((current) => newerTaskSnapshot(current, updated));
+      return true;
     } catch (err) {
       setErrorBanner(err.message);
+      if (err.status === 409) {
+        const latest = await api.getTask(taskId).catch(() => null);
+        if (latest) setTask((current) => newerTaskSnapshot(current, latest));
+      }
+      return false;
     } finally {
       setBusy(false);
     }
@@ -185,7 +193,7 @@ export default function App() {
             onSendFollowup={handleSendFollowup}
             onResolveHandoff={handleResolveHandoff}
             inputPending={inputPending}
-            busy={busy || !portals}
+            busy={busy || stopping || !portals}
           />
         </div>
         <div className="h-full overflow-hidden lg:col-span-7">

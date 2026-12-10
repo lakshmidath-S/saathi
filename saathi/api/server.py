@@ -126,6 +126,8 @@ async def send_message(task_id: str, body: ChatMessageRequest):
         return await orchestrator.send_chat_followup(task_id, body.text)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.post("/api/tasks/{task_id}/handoff")

@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
-from saathi.models import DOMElement, ExecutionMode, TaskState, TaskStatus, WorkerRole
+from saathi.models import DOMElement, ExecutionMode, HandoffResponse, HandoffType, TaskState, TaskStatus, WorkerRole
 from saathi.orchestrator import engine
 from saathi.policy import PolicyEngine
 from saathi.workers.router import TaskPlan
@@ -21,6 +21,7 @@ class TaskCompletionTests(unittest.IsolatedAsyncioTestCase):
         ctx.live_view = Mock(attach=AsyncMock(), close=AsyncMock(), latest_frame=None)
         router = Mock()
         router.plan_task = AsyncMock(return_value=TaskPlan(
+            finish_line="The portal shows the application result.", outcome_kind="submission" if receipt_completes else "other",
             milestones=milestones or ["Apply for a certificate"], receipt_completes_goal=receipt_completes,
         ))
         router.decide_next_action = AsyncMock(return_value=(
@@ -32,6 +33,10 @@ class TaskCompletionTests(unittest.IsolatedAsyncioTestCase):
         vault.get_llm_context.return_value = ([], [])
         orchestrator = engine.TaskOrchestrator(vault, router, PolicyEngine())
         orchestrator._tasks[state.id] = ctx
+        async def review(_ctx, handoff):
+            self.assertEqual(handoff.type, HandoffType.PLAN_REVIEW)
+            return HandoffResponse(handoff_id=handoff.id, approved=True)
+        orchestrator._wait_for_handoff = review
 
         # Keep using the real page-signal parser and policy. Only the browser
         # and model I/O are replaced, so completion needs visible portal text.

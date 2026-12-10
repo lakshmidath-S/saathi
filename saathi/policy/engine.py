@@ -98,7 +98,7 @@ class PolicyEngine:
 
         if tool == "click" and target is not None:
             lower_label = target_label.lower()
-            if any(kw in lower_label for kw in _FINAL_SUBMIT_KEYWORDS):
+            if lower_label.strip() == "submit" or any(kw in lower_label for kw in _FINAL_SUBMIT_KEYWORDS):
                 upgraded = {"tool": "submit_form", "index": target.index}
                 return PolicyDecision(
                     allowed=False,

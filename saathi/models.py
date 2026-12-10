@@ -53,6 +53,8 @@ class TaskStatus(str, Enum):
 
 
 class HandoffType(str, Enum):
+    PLAN_REVIEW = "plan_review"
+    CLARIFICATION = "clarification"
     LOGIN = "login"
     APPROVAL = "approval"
     SENSITIVE_FIELD = "sensitive_field"
@@ -73,6 +75,8 @@ class HandoffRequest(BaseModel):
     field_key: str | None = None
     proposed_action: dict[str, Any] | None = None
     target_label: str | None = None
+    target_box: dict[str, float] | None = None
+    superseded: bool = False
     resolved: bool = False
     manual_input_received: bool = False
     approved: bool | None = None
@@ -148,6 +152,9 @@ class PageSignals(BaseModel):
     has_otp_prompt: bool = False
     has_captcha: bool = False
     has_password_prompt: bool = False
+    application_review: bool = False
+    approval_text: str | None = None
+    status_text: str | None = None
     confirmation_reference: str | None = None
     confirmation_text: str | None = None
     result_context: str = ""
@@ -195,6 +202,13 @@ class StepLog(BaseModel):
     timestamp: str = Field(default_factory=utc_now_iso)
 
 
+class TaskResult(BaseModel):
+    outcome: Literal["draft_prepared", "submitted", "approved", "status_checked", "completed", "stopped", "failed"]
+    status_text: str
+    reference: str | None = None
+    next_action: str | None = None
+
+
 class TaskState(BaseModel):
     id: str
     goal: str
@@ -205,6 +219,9 @@ class TaskState(BaseModel):
     current_step: int = 0
     plan: list[str] = Field(default_factory=list)
     plan_step: int = 0
+    can_steer: bool = False
+    finish_line: str = ""
+    result: TaskResult | None = None
     active_worker: WorkerRole | None = None
     current_url: str = ""
     page_title: str = ""

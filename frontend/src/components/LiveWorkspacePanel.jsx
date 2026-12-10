@@ -27,6 +27,7 @@ export default function LiveWorkspacePanel({
   const planStep = task?.plan_step ?? 0;
   const active = task?.status === "running" || task?.status === "awaiting_handoff";
   const handoffId = inputEnabled && task?.status === "awaiting_handoff" && !task.pending_handoff?.resolved
+    && !["plan_review", "clarification"].includes(task.pending_handoff?.type)
     ? task.pending_handoff?.id : null;
 
   const handleSaveField = async (key) => {

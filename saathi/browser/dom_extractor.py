@@ -262,6 +262,11 @@ async def inspect_page_signals(page: Page, elements: list[DOMElement], goal: str
     confirmation_reference = ref_match.group(1) if ref_match else None
     lines = (line.strip().rstrip(".!") for line in body_text.splitlines())
     confirmation_text = next((line for line in lines if _SUBMISSION_LINE.fullmatch(line)), None)
+    if not confirmation_text and confirmation_reference and any(
+        re.fullmatch(r"(?:application |submission |acknowledg(?:e)?ment )?receipt|submission acknowledgment",
+                     line.strip(), re.I) for line in result_lines
+    ):
+        confirmation_text = "The portal displayed a submission receipt."
     # Give the planner goal/result cues without sending arbitrary body text, IDs,
     # URL parameters, or field values from the portal to a worker.
     allowed_words = _RESULT_WORDS.union(re.findall(r"[^\W\d_]+", goal.lower()))
@@ -285,6 +290,19 @@ async def inspect_page_signals(page: Page, elements: list[DOMElement], goal: str
         has_captcha=has_captcha,
         has_password_prompt=any(is_login_field(e) for e in elements),
         confirmation_reference=confirmation_reference,
+        application_review=any(re.fullmatch(
+            r"(?:application review|review (?:your |the )?application|review (?:and|&) submit)[.!]?",
+            line.strip(), re.I,
+        ) for line in result_lines),
+        approval_text=next((line.strip() for line in body_text.splitlines() if re.fullmatch(
+            r"(?:your |the )?application (?:status: ?|has been |is |was )?approved[.!]?",
+            line.strip(), re.I,
+        )), None),
+        status_text=next((line.strip() for line in body_text.splitlines() if re.fullmatch(
+            r"(?:(?:application |PAN )?status\s*[:–-]\s*|PAN is )"
+            r"(?:pending|under review|approved|rejected|submitted|received|active|inactive|verified)[.!]?",
+            line.strip(), re.I,
+        )), None),
         confirmation_text=confirmation_text,
         result_context="\n".join(cues[:12]),
         scroll_y=scroll_y,

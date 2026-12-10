@@ -7,7 +7,9 @@ without touching real government websites.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Form
+from html import escape
+
+from fastapi import APIRouter, Form, HTTPException
 from fastapi.responses import HTMLResponse
 
 router = APIRouter(prefix="/sim-portal", tags=["sim-portal"])
@@ -138,7 +140,7 @@ async def step2_form(full_name: str = "Applicant") -> HTMLResponse:
         "Step 2 · Income & Documents",
         2,
         f"""
-        <h3>Step 2: Income &amp; Supporting Documents ({full_name})</h3>
+        <h3>Step 2: Income &amp; Supporting Documents ({escape(full_name)})</h3>
         <form action="/sim-portal/step3" method="get">
           <div class="row">
             <div class="field">
@@ -164,23 +166,33 @@ async def step2_form(full_name: str = "Applicant") -> HTMLResponse:
             <label for="income_proof">Upload Income Proof (income_proof)</label>
             <input id="income_proof" name="income_proof" type="file" required />
           </div>
-          <button class="btn" type="submit">Next: Verification &amp; Declaration</button>
+          <button class="btn" type="submit">Continue to application review</button>
         </form>
         """,
     )
 
 
 @router.get("/step3", response_class=HTMLResponse)
-async def step3_form() -> HTMLResponse:
+async def step3_form(
+    occupation: str = "", annual_family_income: str = "", aadhaar_card: str = "", income_proof: str = "",
+) -> HTMLResponse:
     return _page(
-        "Step 3 · Verification & Final Submit",
+        "Step 3 · Application review",
         3,
-        """
-        <h3>Step 3: OTP Verification &amp; Legal Declaration</h3>
+        f"""
+        <h2>Application review</h2>
+        <dl>
+          <dt>Occupation</dt><dd>{escape(occupation) or '—'}</dd>
+          <dt>Annual family income (INR)</dt><dd>{escape(annual_family_income) or '—'}</dd>
+          <dt>Aadhaar document</dt><dd>{escape(aadhaar_card) or '—'}</dd>
+          <dt>Income proof</dt><dd>{escape(income_proof) or '—'}</dd>
+        </dl>
+        <h3>OTP verification and legal declaration</h3>
         <form action="/sim-portal/receipt" method="post">
           <div class="field">
             <label for="otp_code">Enter 6-digit Mobile OTP (Demo OTP: 482910)</label>
-            <input id="otp_code" name="otp_code" type="text" placeholder="Enter OTP sent to registered mobile" required />
+            <input id="otp_code" name="otp_code" type="text" inputmode="numeric" pattern="482910" maxlength="6"
+                   title="Enter the six-digit demo OTP shown above" placeholder="Enter OTP sent to registered mobile" required />
           </div>
           <label class="check">
             <input id="declaration" name="declaration" type="checkbox" required />
@@ -193,16 +205,18 @@ async def step3_form() -> HTMLResponse:
 
 
 @router.post("/receipt", response_class=HTMLResponse)
-async def receipt_page(otp_code: str = Form(default="")) -> HTMLResponse:
+async def receipt_page(otp_code: str = Form(default=""), declaration: str = Form(default="")) -> HTMLResponse:
+    if otp_code != "482910" or declaration != "on":
+        raise HTTPException(status_code=422, detail="Verify the demo code and accept the declaration before submitting.")
     return _page(
         "Step 4 · Acknowledgement Receipt",
         4,
-        f"""
+        """
         <div class="receipt">
           <h3 style="margin-top:0;color:#065f46;">Application Submitted Successfully</h3>
           <p><strong>Application Reference No:</strong> <code>SAATHI-INC-2026-84721</code></p>
           <p><strong>Service:</strong> Income Certificate (Simulated e-District)</p>
-          <p><strong>OTP Status:</strong> Verified ({otp_code or 'OK'})</p>
+          <p><strong>OTP Status:</strong> Verified</p>
         </div>
         """,
     )

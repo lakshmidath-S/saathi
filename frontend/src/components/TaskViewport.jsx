@@ -29,6 +29,9 @@ export default function TaskViewport({ task, handoffId: pendingId, onPendingChan
   const [streamStatus, setStreamStatus] = useState("idle");
   const [hasImage, setHasImage] = useState(false);
   const handoffId = streamActive && streamStatus === "live" && hasImage ? pendingId : null;
+  const pending = task.pending_handoff;
+  const marker = streamActive && streamStatus === "live" && hasImage && !pending?.resolved
+    && !pending?.manual_input_received ? pending?.target_box : null;
 
   useEffect(() => {
     if (streamActive) {
@@ -150,6 +153,11 @@ export default function TaskViewport({ task, handoffId: pendingId, onPendingChan
           tabIndex={handoffId ? 0 : undefined} draggable={false}
           onClick={click} onKeyDown={keyDown}
           className={`h-full w-full select-none object-contain focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-indigo-400 ${hasImage ? "" : "opacity-0"}`} />
+        {marker && <svg aria-hidden="true" viewBox="0 0 1200 820" preserveAspectRatio="xMidYMid meet"
+          className="pointer-events-none absolute inset-0 h-full w-full">
+          <rect x={marker.x} y={marker.y} width={marker.width} height={marker.height} rx="3"
+            fill="none" stroke="#fbbf24" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+        </svg>}
       </div>
       {streamActive && streamStatus === "reconnecting" && <p role="status" className="bg-slate-900 px-3 py-1 text-xs text-amber-200">
         Reconnecting to the live view…

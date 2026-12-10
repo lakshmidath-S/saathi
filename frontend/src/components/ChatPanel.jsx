@@ -1,19 +1,25 @@
 import React, { useEffect, useRef, useState } from "react";
+import TaskResult from "./TaskResult";
 
-function HandoffCard({ handoff, onResolve, disabled }) {
+function HandoffCard({ handoff, finishLine, canSteer, onResolve, disabled }) {
   const [inputValue, setInputValue] = useState("");
+  const [editedFinishLine, setEditedFinishLine] = useState(null);
   const [saveToVault, setSaveToVault] = useState(true);
 
   if (!handoff) return null;
 
-  const needsTextInput = handoff.type === "missing_info" || handoff.type === "otp";
+  const clarification = handoff.type === "clarification";
+  const planReview = handoff.type === "plan_review";
+  const finishLineValue = (editedFinishLine ?? finishLine ?? "").trim();
+  const needsTextInput = handoff.type === "missing_info" || handoff.type === "otp" || clarification;
   const isCaptcha = handoff.type === "captcha";
 
   const handleSubmit = (approved) => {
     onResolve({
       handoff_id: handoff.id,
       approved,
-      value: needsTextInput ? inputValue : null,
+      value: !approved ? null : planReview && finishLineValue !== finishLine?.trim()
+        ? finishLineValue : needsTextInput ? inputValue.trim() : null,
       save_to_vault: handoff.type === "missing_info" ? saveToVault : false,
     });
   };
@@ -33,24 +39,34 @@ function HandoffCard({ handoff, onResolve, disabled }) {
         </p>
       )}
 
-      {handoff.resolved ? (
+      {handoff.superseded ? (
+        <p className="mt-2 text-xs text-slate-300">Replaced by updated instructions</p>
+      ) : handoff.resolved ? (
         <p className="mt-2 text-[11px] font-medium text-emerald-300">
-          Resolved ({handoff.approved ? "Approved / Submitted" : "Declined"})
+          {handoff.approved ? planReview ? "Finish line reviewed" : clarification ? "Answer received" : "Handoff confirmed" : "Declined"}
         </p>
       ) : (
         <div className="mt-2.5 space-y-2">
+          {planReview && (
+            <label className="block font-medium text-amber-100">
+              Finish when
+              <textarea rows={3} value={editedFinishLine ?? finishLine ?? ""} disabled={disabled} readOnly={!canSteer}
+                onChange={(event) => setEditedFinishLine(event.target.value)}
+                className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2 font-normal text-white" />
+            </label>
+          )}
           {needsTextInput && (
             <>
               <input
                 type={handoff.type === "otp" ? "password" : "text"}
-                aria-label={handoff.type === "otp" ? "Verification code" : handoff.field_key}
+                aria-label={clarification ? "Answer the question" : handoff.type === "otp" ? "Verification code" : handoff.field_key}
                 inputMode={handoff.type === "otp" ? "numeric" : undefined}
                 maxLength={handoff.field_key === "practice_otp" ? 6 : undefined}
                 autoComplete="off"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder={
-                  handoff.type === "otp"
+                  clarification ? "Your answer" : handoff.type === "otp"
                     ? "Enter the verification code"
                     : `Enter value for ${handoff.field_key}`
                 }
@@ -73,15 +89,16 @@ function HandoffCard({ handoff, onResolve, disabled }) {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={disabled || (needsTextInput && !inputValue.trim()) ||
+              disabled={disabled || (planReview && !finishLineValue) || (needsTextInput && !inputValue.trim()) ||
                 (handoff.field_key === "practice_otp" && !/^[0-9]{6}$/.test(inputValue))}
               onClick={() => handleSubmit(true)}
               className="rounded-md bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isCaptcha ? "CAPTCHA Solved · Resume" : handoff.type === "login" ? "Resume after login" :
+              {planReview ? (finishLineValue !== finishLine?.trim() ? "Revise plan" : "Confirm finish line") : clarification ? "Send answer" :
+                isCaptcha ? "CAPTCHA Solved · Resume" : handoff.type === "login" ? "Resume after login" :
                 needsTextInput ? "Submit & Resume" : "Approve & Continue"}
             </button>
-            {needsTextInput && handoff.manual_input_received && (
+            {needsTextInput && !clarification && handoff.manual_input_received && (
               <button type="button" disabled={disabled}
                 onClick={() => onResolve({ handoff_id: handoff.id, approved: true, value: null, save_to_vault: false })}
                 className="rounded-md border border-emerald-700 px-3 py-1.5 font-semibold text-emerald-200 hover:bg-emerald-950 disabled:opacity-50">
@@ -113,26 +130,35 @@ export default function ChatPanel({
   busy,
 }) {
   const [input, setInput] = useState("");
+  const [draftTaskId, setDraftTaskId] = useState(null);
+  const sending = useRef(false);
   const endRef = useRef(null);
 
   const messages = task?.messages || [];
   const isRunning = task?.status === "running" || task?.status === "awaiting_handoff";
+  const composerTaskId = isRunning ? task.id : null;
+  const staleDraft = Boolean(input.trim()) && draftTaskId !== composerTaskId;
+  const canCompose = !isRunning || task.can_steer === true;
   const starter = choice === "practice" ? "Verify PAN Status" :
     choice === "local" ? "Apply for an income certificate" : null;
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, task?.pending_handoff?.id]);
+  }, [messages.length, task?.pending_handoff?.id, task?.result?.outcome]);
 
-  const handleSend = (e) => {
+  const handleSend = async (e) => {
     e.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed) return;
-    setInput("");
-    if (isRunning && task?.id) {
-      onSendFollowup(trimmed);
-    } else {
-      onStartTask(trimmed);
+    if (!trimmed || busy || sending.current || staleDraft || !canCompose) return;
+    sending.current = true;
+    try {
+      const accepted = draftTaskId ? await onSendFollowup(draftTaskId, trimmed) : await onStartTask(trimmed);
+      if (accepted) {
+        setInput("");
+        setDraftTaskId(null);
+      }
+    } finally {
+      sending.current = false;
     }
   };
 
@@ -179,6 +205,8 @@ export default function ChatPanel({
                   {msg.handoff && (
                     <HandoffCard
                       handoff={task.pending_handoff?.id === msg.handoff.id ? task.pending_handoff : msg.handoff}
+                      finishLine={task.finish_line}
+                      canSteer={task.can_steer === true}
                       onResolve={onResolveHandoff}
                       disabled={inputPending || busy || task.pending_handoff?.id !== msg.handoff.id}
                     />
@@ -188,6 +216,7 @@ export default function ChatPanel({
             );
           })
         )}
+        {task?.result && <TaskResult key={task.id} task={task} />}
         <div ref={endRef} />
       </div>
 
@@ -197,24 +226,37 @@ export default function ChatPanel({
           className="mb-2 w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50">
           {starter}
         </button>}
+        {staleDraft && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-amber-200" role="status">
+            <span>The task changed while you were writing.</span>
+            {canCompose && <button type="button" className="underline" onClick={() => setDraftTaskId(composerTaskId)}>
+              {isRunning ? "Use for this task" : "Use as a new task"}
+            </button>}
+            <button type="button" className="underline" onClick={() => setInput("")}>Discard draft</button>
+          </div>
+        )}
         <div className="flex gap-2">
           <input
             type="text"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            disabled={!canCompose || busy}
+            onChange={(e) => {
+              if (!input.trim()) setDraftTaskId(composerTaskId);
+              setInput(e.target.value);
+            }}
             placeholder={
               isRunning
-                ? "Send a note or use the handoff card above..."
+                ? canCompose ? "Give Saathi a direction for this task…" : "Use the handoff card during guided practice"
                 : "Describe a task for this portal…"
             }
             className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
           />
           <button
             type="submit"
-            disabled={busy || !input.trim()}
+            disabled={busy || !canCompose || staleDraft || !input.trim()}
             className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isRunning ? "Send" : "Start"}
+            {isRunning ? "Send direction" : "Start"}
           </button>
         </div>
       </form>
