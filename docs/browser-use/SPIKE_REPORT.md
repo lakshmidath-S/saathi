@@ -155,3 +155,35 @@
 1. **Verifiable signal:** Checking `video` exists, `!paused`, `!ended`, `!ad_showing` (`.html5-video-player.ad-showing, .ad-interrupting`), `!consent_detected`, `!bot_check_detected`, and `currentTime` advancing (`delta_s > 0.2` over 3 s) reliably detects actual playback (`delta_s ≈ 3.01s`) vs a loaded-but-paused player (`delta_s = 0`).
 2. **Autoplay policy pitfall:** With Chromium's default autoplay policy, navigating directly to a YouTube watch page leaves unmuted playback `paused=True` (`NotAllowedError` on unmuted `play()` without a user gesture); either clicking play (gesture) or launching Chromium with `--autoplay-policy=no-user-gesture-required` starts unmuted playback immediately.
 3. **Not triggered in this run:** Neither EU `consent.youtube.com` interstitials, anti-bot gates, nor pre-roll ads (`.ad-showing`) appeared on this IP/video during the run, so those guard branches in `check_media_playing()` are based on DOM markers rather than live-triggered failures here.
+
+---
+
+## T1.4 — `P-5` handoff timing and `P-7` sequential runs (`SPIKE_MODEL=scripted` plumbing)
+
+- **Date:** 2026-12-11
+- **Status:** **PASS** — `U-05` and `U-07` **VERIFIED** (plumbing only via `SPIKE_MODEL=scripted`; whether a real LLM calls `request_handoff` remains `AWAITING-LAB`)
+- **Files added:** `spike/p5_handoff.py`, `spike/p5_output.json`, `spike/p7_sequential.py`, `spike/p7_output.json`
+- **Commands:**
+  ```bash
+  podman run --rm --shm-size=512m --security-opt label=disable \
+    -v "$(pwd):/app:ro" -v "$(pwd)/spike:/app/spike:rw" -v "$(pwd)/docs/browser-use:/app/docs/browser-use:rw" \
+    -e ANONYMIZED_TELEMETRY=false -e SPIKE_MODEL=scripted saathi-spike:latest python -m spike.p7_sequential
+
+  podman run --rm --shm-size=512m --security-opt label=disable \
+    -v "$(pwd):/app:ro" -v "$(pwd)/spike:/app/spike:rw" -v "$(pwd)/docs/browser-use:/app/docs/browser-use:rw" \
+    -e ANONYMIZED_TELEMETRY=false -e SPIKE_MODEL=scripted saathi-spike:latest python -m spike.p5_handoff
+  ```
+
+### `P-5` Observed results (`U-05`)
+
+- Registered `@tools.action(...) async def request_handoff(kind: str, message: str) -> str` awaiting an `asyncio.Event` released after `120.0 s`.
+- **Does waiting count against `Agent.run(timeout=...)`?** **Yes (`agent/loop.py:1367-1379`).**
+  - `run(timeout=60.0)` with `120.0 s` wait: cancelled at `elapsed_s=61.235`, `status="timeout"`, `is_done=False`, `is_successful=None`, `steps=2`, `tool_events=["entered:otp", "cancelled"]`.
+  - `run(timeout=600.0)` with `120.0 s` wait: resumed cleanly at `elapsed_s=120.207`, `status="completed"`, `is_done=True`, `is_successful=True`, `steps=3`, `tool_events=["entered:otp", "human_released_at_120.0s", "resumed"]`, `tool_return_seen_by_model=["HUMAN_REPLY:otp:482910"]`.
+- **Consequence for `T2.2` / `T3.1`:** Passing a generous `timeout` (such as default `1700 s`) keeps multi-minute `request_handoff` awaits alive in-process; if a human takes longer than `timeout`, Saathi detects `status == "timeout"` while idle or resumes cleanly on `Browser(keep_alive=True)`.
+
+### `P-7` Observed results (`U-07`)
+
+- Two separate scripted `Agent` instances ran sequentially on one shared `Browser(cdp_url=..., allowed_domains=["127.0.0.1"], keep_alive=True)`.
+- **Agent 1:** Filled fake applicant name on `/sim-portal/step1`, set `sessionStorage['p7_marker'] = 'from_agent_1'`, navigated to `/sim-portal/step2?full_name=Asha+Devi`, finished in `2` steps (`status="completed"`).
+- **Agent 2:** Started on the same `Browser` without re-navigating; immediately observed `same_target=True` (`4CC723BF875163052ECECE751BF3E53F`), `same_url_preserved=True`, `same_session_storage_preserved=True` (`'from_agent_1'`), heading `"Step 2: Income & Supporting Documents (Asha Devi)"`, filled `#annual_family_income="120000"`, finished in `2` steps (`status="completed"`).

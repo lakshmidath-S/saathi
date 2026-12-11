@@ -1,0 +1,45 @@
+{
+  "probe": "P-5",
+  "scripted_plumbing_only": true,
+  "real_model_tool_choice_status": "AWAITING-LAB",
+  "handoff_wait_counts_against_timeout": true,
+  "cases": [
+    {
+      "case": "wait_exceeds_timeout",
+      "run_timeout_s": 60.0,
+      "configured_handoff_wait_s": 120.0,
+      "elapsed_s": 61.235,
+      "status": "timeout",
+      "is_done": false,
+      "is_successful": null,
+      "steps": 2,
+      "error": null,
+      "final_result": null,
+      "tool_events": [
+        "entered:otp",
+        "cancelled"
+      ],
+      "tool_return_seen_by_model": []
+    },
+    {
+      "case": "wait_within_timeout",
+      "run_timeout_s": 600.0,
+      "configured_handoff_wait_s": 120.0,
+      "elapsed_s": 120.207,
+      "status": "completed",
+      "is_done": true,
+      "is_successful": true,
+      "steps": 3,
+      "error": null,
+      "final_result": "completed after handoff reply: HUMAN_REPLY:otp:482910",
+      "tool_events": [
+        "entered:otp",
+        "human_released_at_120.0s",
+        "resumed"
+      ],
+      "tool_return_seen_by_model": [
+        "HUMAN_REPLY:otp:482910"
+      ]
+    }
+  ]
+}

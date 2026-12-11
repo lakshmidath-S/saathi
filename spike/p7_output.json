@@ -1,0 +1,54 @@
+{
+  "probe": "P-7",
+  "scripted_plumbing_only": true,
+  "agent1": {
+    "status": "completed",
+    "is_done": true,
+    "is_successful": true,
+    "steps": 2,
+    "observed": {
+      "page_info": {
+        "url": "http://127.0.0.1:35867/sim-portal/step2?full_name=Asha+Devi",
+        "title": "Step 2 \u00b7 Income & Documents",
+        "w": 1280,
+        "h": 720,
+        "sx": 0,
+        "sy": 0,
+        "pw": 1280,
+        "ph": 720
+      },
+      "marker": "from_agent_1",
+      "target_ids": [
+        "4CC723BF875163052ECECE751BF3E53F"
+      ]
+    }
+  },
+  "agent2": {
+    "status": "completed",
+    "is_done": true,
+    "is_successful": true,
+    "steps": 2,
+    "observed": {
+      "initial_page_info": {
+        "url": "http://127.0.0.1:35867/sim-portal/step2?full_name=Asha+Devi",
+        "title": "Step 2 \u00b7 Income & Documents",
+        "w": 1280,
+        "h": 720,
+        "sx": 0,
+        "sy": 0,
+        "pw": 1280,
+        "ph": 720
+      },
+      "marker": "from_agent_1",
+      "heading": "Step 2: Income & Supporting Documents (Asha Devi)",
+      "income_val": "120000",
+      "target_ids": [
+        "4CC723BF875163052ECECE751BF3E53F"
+      ]
+    }
+  },
+  "pw_url_end": "http://127.0.0.1:35867/sim-portal/step2?full_name=Asha+Devi",
+  "same_target": true,
+  "same_url_preserved": true,
+  "same_session_storage_preserved": true
+}

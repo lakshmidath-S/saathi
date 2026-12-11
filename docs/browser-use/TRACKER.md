@@ -2,8 +2,8 @@
 
 **Created:** 2026-12-09
 **Evidence pinned to:** Saathi commit `6b8f80fcbe639631808893c00f9d0088b996fe65`, browser-use `1.0.12`
-**Last updated:** 2026-12-11 (agent: T1.2 DONE — P-1 CDP attach & P-2 route hold verified)
-**Current task:** T1.4 (TODO: P-5 handoff timing and P-7 sequential Browser reuse)
+**Last updated:** 2026-12-11 (agent: T1.4 DONE — P-5 handoff timing & P-7 sequential reuse verified)
+**Current task:** T1.G (automatic spike gate per D-017)
 **Baseline (from T0.1):** tests 10 pass (8 Python + 2 Node) / 0 fail; `verify_evidence.py` 0 FAILED (32 ok)
 
 ---
@@ -48,7 +48,7 @@
 | T1.2 | P-1 attach and P-2 request hold | T1.1 | DONE | `podman` `python -m spike.p1_attach` -> exit 0 (`acted_on_existing_target=True`, `7/7` concurrent Playwright screenshots ok); `python -m spike.p2_route_hold` -> exit 0 (`continue`: held `0.801s` w/ `0` server hits then `1` receipt; `abort`: `0` server hits); `verify_evidence.py` -> 35 ok, 0 FAILED; relies on B-07b, B-08b, B-16, B-17; closes `U-01` & `U-02` (plumbing; `SPIKE_REPORT.md`, `spike/p1_output.json`, `spike/p2_output.json`) |
 | T1.3a | P-6 YouTube verifier (Playwright only, no model) | T1.1 | DONE | `podman run ... python -m spike.p6_youtube_verifier` -> exit 0, 8/8 local fixtures + live YouTube verified (`delta_s=3.006s` after play click, `3.011s` with `--autoplay-policy=no-user-gesture-required`; `spike/p6_output.json`); `verify_evidence.py` -> 32 ok, 0 FAILED; closes `U-06` (`docs/browser-use/SPIKE_REPORT.md`) |
 | T1.3b | P-3 model comparison (`qwen3:14b` + hosted) | T1.2, OQ-3, lab | AWAITING-LAB | Needs lab LAN Ollama worker |
-| T1.4 | P-5 handoff timing and P-7 sequential runs | T1.2 | TODO | — |
+| T1.4 | P-5 handoff timing and P-7 sequential runs | T1.2 | DONE | `podman` `python -m spike.p7_sequential` -> exit 0 (`same_target=True`, `same_url_preserved=True`, `same_session_storage_preserved=True`, `income_val='120000'`); `python -m spike.p5_handoff` -> exit 0 (`timeout=60` cancelled tool at `61.2s` w/ `status='timeout'`; `timeout=600` resumed `120s` handoff at `120.2s` w/ `status='completed'`); `verify_evidence.py` -> 35 ok, 0 FAILED; relies on B-06, B-07a, B-13, B-16, B-19; closes `U-05` & `U-07` (plumbing; `SPIKE_REPORT.md`, `spike/p5_output.json`, `spike/p7_output.json`) |
 | T1.G | Spike gate **[automatic gate per D-017]** | T1.1, T1.2, T1.3a, T1.4 | TODO | Automatic gate (`D-017`): continue only if `U-01, U-02, U-05, U-07` are all `VERIFIED` (`U-03` stays `pending: lab`). |
 
 ### Phase 2 — Engine abstraction
@@ -99,9 +99,9 @@
 | U-02 | Playwright route can hold non-GET requests while browser-use drives | P-2 | VERIFIED (plumbing) | 2026-12-11 | `docs/browser-use/SPIKE_REPORT.md`, `spike/p2_output.json` |
 | U-03 | `qwen3:14b` via Ollama `/v1` completes tasks acceptably | P-3 | pending: lab | | |
 | U-04 | What the judge/agent send to the LLM | P-4 | VERIFIED (offline; HTTP at lab) | 2026-12-11 | `docs/browser-use/SPIKE_REPORT.md`, `spike/p4_output.json` |
-| U-05 | Long handoff wait inside a custom tool is safe; timeout behavior | P-5 | pending | | |
+| U-05 | Long handoff wait inside a custom tool is safe; timeout behavior | P-5 | VERIFIED (plumbing; tool choice at lab) | 2026-12-11 | `docs/browser-use/SPIKE_REPORT.md`, `spike/p5_output.json` |
 | U-06 | Reliable "media playing" check on YouTube | P-6 | VERIFIED | 2026-12-11 | `docs/browser-use/SPIKE_REPORT.md`, `spike/p6_output.json` |
-| U-07 | Sequential Agents on one `Browser(keep_alive=True)` | P-7 | pending | | |
+| U-07 | Sequential Agents on one `Browser(keep_alive=True)` | P-7 | VERIFIED (plumbing) | 2026-12-11 | `docs/browser-use/SPIKE_REPORT.md`, `spike/p7_output.json` |
 | U-08 | Optional `completion` field does not break the UI | T3.2 | pending | | |
 | U-09 | Existing tests pass on the developer machine | T0.1 | VERIFIED | 2026-12-11 | `docs/browser-use/BASELINE.md` |
 
@@ -126,7 +126,8 @@
 
 | Date | Task | What was done | Commit | `verify_evidence.py` | Result |
 |---|---|---|---|---|---|
-| 2026-12-11 | T1.2 | Ran `P-1` (`spike/p1_attach.py`) and `P-2` (`spike/p2_route_hold.py`) inside `podman` (`SPIKE_MODEL=scripted`): verified single-target attach + `7/7` observer screenshots + `Guard` & `context.route` POST hold/continue/abort; settled `U-01` & `U-02` | pending | 35 ok, 0 FAILED | DONE |
+| 2026-12-11 | T1.4 | Ran `P-7` (`spike/p7_sequential.py`) & `P-5` (`spike/p5_handoff.py`) in `podman` (`SPIKE_MODEL=scripted`): verified sequential `Browser(keep_alive=True)` state reuse and `120s` handoff vs `timeout=60`/`600`; settled `U-05` & `U-07` | pending | 35 ok, 0 FAILED | DONE |
+| 2026-12-11 | T1.2 | Ran `P-1` (`spike/p1_attach.py`) and `P-2` (`spike/p2_route_hold.py`) inside `podman` (`SPIKE_MODEL=scripted`): verified single-target attach + `7/7` observer screenshots + `Guard` & `context.route` POST hold/continue/abort; settled `U-01` & `U-02` | `3462e49` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T1.1 | Completed `T1.1` (offline-first): verified `P-0` CDP attach, `SPIKE_MODEL=scripted` harness, mock recording proxy, and `P-4` offline payload inspection (`spike/p4_scripted_payload.py` -> `U-04` VERIFIED offline for messages/images/secrets; real HTTP payload at lab) | `84b0694` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | Step 0 | Updated `DECISIONS.md` (`D-016`, `D-017`, `D-018` Accepted), `BUILD.md` (`T1.G` automatic gate, added `T5.1`), `TRACKER.md` (`T1.G` auto, `T5.1` TODO, `T1.3b`/`T4.1` `AWAITING-LAB`) | `2a11666` | 34 ok, 0 FAILED | DONE |
 | 2026-12-11 | T1.1 | Extended `T1.1` per approved plan change (`BUILD.md`, `DECISIONS.md` §F `D-016`): verified `FunctionModel` (`B-16`) & REPL helpers (`B-17`), ran `P-0` (`spike/p0_scripted_cdp.py`, exit 0, 2 steps) & `SPIKE_MODEL=scripted` in `spike/common.py` (`6/6` unit tests + mock proxy probe in `podman`); real-model questions stay `AWAITING-LAB` | `6b8f80f` | 34 ok, 0 FAILED | DONE |
