@@ -53,6 +53,11 @@ class _FakeHistory:
 
 
 class BrowserUseEngineTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        sandbox_patch = patch.dict(os.environ, {"SAATHI_SANDBOXED": "1"}, clear=False)
+        sandbox_patch.start()
+        self.addCleanup(sandbox_patch.stop)
+
     def _make_orchestrator(self) -> TaskOrchestrator:
         workers = [
             WorkerNode(

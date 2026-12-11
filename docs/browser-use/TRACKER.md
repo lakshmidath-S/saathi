@@ -2,8 +2,8 @@
 
 **Created:** 2026-12-09
 **Evidence pinned to:** Saathi commit `6b8f80fcbe639631808893c00f9d0088b996fe65`, browser-use `1.0.12`
-**Last updated:** 2026-12-11 (agent: T3.3 DONE — verifiers + stuck detection + real-Chromium fixture tests)
-**Current task:** T3.4 (TODO: Safety wrapper)
+**Last updated:** 2026-12-11 (agent: T3.4 DONE — Safety wrapper, sandbox check, domain allowlist, non-GET hold)
+**Current task:** T5.1 (TODO: Lab run sheet docs/browser-use/LAB_RUN.md)
 **Baseline (from T0.1):** tests 10 pass (8 Python + 2 Node) / 0 fail; `verify_evidence.py` 0 FAILED (32 ok)
 
 ---
@@ -66,7 +66,7 @@
 | T3.1 | `request_handoff` tool | T2.2, U-05 | DONE | `python -m unittest discover -s tests -v` -> 24 ok / 1 browser-skipped (4 new tests in `tests/test_handoff_tool.py`: registration + `extend_system_message`, RUNNING->AWAITING_HANDOFF->RUNNING->COMPLETED, decline handling, Master Stop during handoff -> STOPPED); `node --test frontend/tests/task-stream.test.js` -> 2/2 ok; `verify_evidence.py` -> 35 ok, 0 FAILED; relies on B-07a, B-07b, S-11b, S-14, D-006 |
 | T3.2 | `CompletionReferee` and `completion` field | T2.2 | DONE | `python -m unittest discover -s tests -v` -> 26 ok / 1 browser-skipped (`tests/test_completion_referee.py` D-008 table + disagreements, `tests/test_state_contract.py` additive `completion`); `node --test frontend/tests/task-stream.test.js` -> 3/3 ok (`U-08`); `verify_evidence.py` -> 35 ok, 0 FAILED; closes `U-08`; relies on S-02, S-11a, B-03, B-11, D-007..D-009, D-018 |
 | T3.3 | Verifiers and stuck detection | T3.2, U-06 | DONE | `podman` `SAATHI_RUN_BROWSER_TESTS=1 python -m unittest tests.test_verifiers -v` -> 7/7 ok (media `<video>` playing/paused + receipt fixture); host `python -m unittest discover -s tests -v` -> 32 ok / 2 browser-skipped; `node --test frontend/tests/task-stream.test.js` -> 3/3 ok; `verify_evidence.py` -> 35 ok, 0 FAILED; relies on S-04, S-09, D-007, U-06 |
-| T3.4 | Safety wrapper | T2.2, U-02 | TODO | — |
+| T3.4 | Safety wrapper | T2.2, U-02 | DONE | `podman` `SAATHI_RUN_BROWSER_TESTS=1 unittest tests.{test_observer,test_verifiers,test_safety_wrapper}` -> 14/14 ok (incl. end-to-end `/sim-portal/step3` held POST -> `FINAL_SUBMIT` handoff -> approval -> `SAATHI-INC-2026-84721`); host `python -m unittest discover -s tests -v` -> 35 ok / 3 browser-skipped (proves unsandboxed refusal without `SAATHI_SANDBOXED=1`, domain derivation, GET/POST continue/abort); `node --test` -> 3/3 ok; `verify_evidence.py` -> 35 ok, 0 FAILED; relies on B-04, B-08b, B-10, B-12, B-15, D-010..D-012 |
 
 ### Phase 4 — Integration check
 
@@ -126,7 +126,8 @@
 
 | Date | Task | What was done | Commit | `verify_evidence.py` | Result |
 |---|---|---|---|---|---|
-| 2026-12-11 | T3.3 | Implemented `verifiers/{receipt,page,media}.py`, verifier registry, and `StuckDetector` (`engines/stuck.py`), wired L3+L4 into `BrowserUseEngine` & `ReadOnlyObserver`, fixed final observer sampling before `stop()`, verified w/ 6 unit + `podman` real-Chromium fixture tests | pending | 35 ok, 0 FAILED | DONE |
+| 2026-12-11 | T3.4 | Built safety wrapper (`engines/safety.py`: `SAATHI_SANDBOXED=1` guard, `derive_allowed_domains`, `install_non_get_hold` wired to `FINAL_SUBMIT`), `build_sandboxed_cdp_bundle` in `factory.py`, and `tests/test_safety_wrapper.py` (verified in `podman` against `/sim-portal/step3` POST hold + host unit tests) | pending | 35 ok, 0 FAILED | DONE |
+| 2026-12-11 | T3.3 | Implemented `verifiers/{receipt,page,media}.py`, verifier registry, and `StuckDetector` (`engines/stuck.py`), wired L3+L4 into `BrowserUseEngine` & `ReadOnlyObserver`, fixed final observer sampling before `stop()`, verified w/ 6 unit + `podman` real-Chromium fixture tests | `594643b` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T3.2 | Implemented pure `evaluate_completion` (`engines/completion.py`), reused `receipt_confirmation_message` in `engine._finish_on_receipt`, added optional `TaskState.completion` (`saathi/models.py`), wired `BrowserUseEngine`, and added D-008 table + `U-08` contract tests | `2450d16` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T3.1 | Built `request_handoff(kind, message)` (`engines/handoffs.py`), `HANDOFF_SYSTEM_INSTRUCTIONS` in `factory.py`, wired `STOPPED` guard in `BrowserUseEngine`, and added 4 unit tests in `tests/test_handoff_tool.py` | `c6e0942` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T2.3 | Built `ReadOnlyObserver` (`engines/observer.py`), wired into `BrowserUseEngine` & `AgentBuildSpec.page`, verified w/ fake-page unit tests (2/2) + `podman` browser test against CDP `/sim-portal` (3/3) | `d6b7fd5` | 35 ok, 0 FAILED | DONE |

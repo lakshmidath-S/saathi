@@ -37,6 +37,11 @@ except ImportError:
 
 
 class VerifierUnitTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        sandbox_patch = patch.dict(os.environ, {"SAATHI_SANDBOXED": "1"}, clear=False)
+        sandbox_patch.start()
+        self.addCleanup(sandbox_patch.stop)
+
     async def test_receipt_verifier_reuses_inspect_page_signals(self) -> None:
         def _make_fake_page(body_text: str):
             frame = Mock(evaluate=AsyncMock(return_value={"body": body_text, "results": [body_text], "scroll": 0}))

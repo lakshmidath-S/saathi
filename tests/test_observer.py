@@ -69,6 +69,11 @@ class _OkResult:
 
 
 class ReadOnlyObserverUnitTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        sandbox_patch = patch.dict(os.environ, {"SAATHI_SANDBOXED": "1"}, clear=False)
+        sandbox_patch.start()
+        self.addCleanup(sandbox_patch.stop)
+
     def _make_orchestrator(self) -> TaskOrchestrator:
         with patch.dict(os.environ, {"SAATHI_ENGINE": "browser_use"}, clear=False):
             return TaskOrchestrator(ReferenceVault(), WorkerRouter([]), PolicyEngine())
@@ -210,7 +215,11 @@ class ReadOnlyObserverBrowserTests(unittest.IsolatedAsyncioTestCase):
                         )
                     return ModelResponse(parts=[ToolCallPart("finish", {"success": True, "result": "ok"})])
 
-                with patch.dict(os.environ, {"SAATHI_ENGINE": "browser_use"}, clear=False):
+                with patch.dict(
+                    os.environ,
+                    {"SAATHI_ENGINE": "browser_use", "SAATHI_SANDBOXED": "1"},
+                    clear=False,
+                ):
                     orch = TaskOrchestrator(ReferenceVault(), WorkerRouter([]), PolicyEngine())
 
                 def _factory(_orch, state):
@@ -229,7 +238,8 @@ class ReadOnlyObserverBrowserTests(unittest.IsolatedAsyncioTestCase):
                     verifier=AsyncMock(return_value=None),
                 )
                 state = await orch.start_task(TaskStartRequest(goal="Watch sim-portal", start_url=sim_url))
-                await orch._tasks[state.id].asyncio_task
+                with patch.dict(os.environ, {"SAATHI_SANDBOXED": "1"}, clear=False):
+                    await orch._tasks[state.id].asyncio_task
 
                 self.assertEqual(state.status, TaskStatus.COMPLETED)
                 self.assertEqual(state.current_url, f"{sim_url}/step1")

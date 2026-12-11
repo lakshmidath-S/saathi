@@ -1,8 +1,11 @@
-"""Explicit Agent and Browser factory for BrowserUseEngine (B-01, B-04, B-09, B-12, D-010)."""
+"""Explicit Agent and Browser factory with safety wrapper for BrowserUseEngine (B-01, B-04, B-08b, B-09, B-12, D-010..D-012)."""
 
 from __future__ import annotations
 
+import contextlib
 import os
+import socket
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -16,6 +19,11 @@ from saathi.orchestrator.engines.handoffs import (  # noqa: E402
     HANDOFF_SYSTEM_INSTRUCTIONS,
     build_handoff_tools,
 )
+from saathi.orchestrator.engines.safety import (  # noqa: E402
+    derive_allowed_domains,
+    install_non_get_hold,
+    require_sandboxed,
+)
 
 
 @dataclass
@@ -26,6 +34,13 @@ class AgentBuildSpec:
     browser: Any
     page: Any = None
     cleanup: Callable[[], Any] | None = None
+    allowed_domains: list[str] | None = None
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 def _ollama_openai_base_url(host_url: str) -> str:
@@ -62,15 +77,23 @@ def build_agent_bundle(
     ctx: RuntimeContext | None = None,
     llm: Any = None,
     browser: Any = None,
+    page: Any = None,
     tools: Any = None,
+    approved_hosts: Iterable[str] | None = None,
     extend_system_message: str | None = None,
     sensitive_data: dict[str, str | dict[str, str]] | None = None,
     judge: bool = True,
 ) -> AgentBuildSpec:
-    """Build explicit Browser('chromium'|cdp) + ChatOpenAI + Agent (B-01, B-04, D-006, D-010, D-014)."""
+    """Build sandbox-checked, domain-restricted Agent + Browser synchronously (D-010, D-012)."""
+    require_sandboxed()
     os.environ["ANONYMIZED_TELEMETRY"] = "false"
+    allowed_domains = derive_allowed_domains(state.start_url, approved_hosts=approved_hosts)
     resolved_llm = llm if llm is not None else select_reasoning_llm(orchestrator)
-    resolved_browser = browser if browser is not None else Browser("chromium", headless=True, keep_alive=False)
+    resolved_browser = (
+        browser
+        if browser is not None
+        else Browser("chromium", headless=True, keep_alive=False, allowed_domains=allowed_domains)
+    )
     resolved_tools = tools
     if resolved_tools is None and ctx is not None:
         resolved_tools, _ = build_handoff_tools(orchestrator, ctx)
@@ -91,4 +114,78 @@ def build_agent_bundle(
         extend_system_message=system_notes or None,
         judge=judge,
     )
-    return AgentBuildSpec(agent=agent, browser=resolved_browser)
+    return AgentBuildSpec(
+        agent=agent,
+        browser=resolved_browser,
+        page=page,
+        allowed_domains=allowed_domains,
+    )
+
+
+async def build_sandboxed_cdp_bundle(
+    orchestrator: Any,
+    state: TaskState,
+    *,
+    ctx: RuntimeContext | None = None,
+    llm: Any = None,
+    approved_hosts: Iterable[str] | None = None,
+    extend_system_message: str | None = None,
+    sensitive_data: dict[str, str | dict[str, str]] | None = None,
+    judge: bool = True,
+    install_submit_hold: bool = True,
+) -> AgentBuildSpec:
+    """Launch Playwright Chromium w/ CDP port, non-GET FINAL_SUBMIT hold, and attach browser-use (D-003, D-011)."""
+    from playwright.async_api import async_playwright
+
+    require_sandboxed()
+    os.environ["ANONYMIZED_TELEMETRY"] = "false"
+    allowed_domains = derive_allowed_domains(state.start_url, approved_hosts=approved_hosts)
+    port = _free_port()
+
+    pw_manager = async_playwright()
+    pw = await pw_manager.start()
+    pw_browser = None
+    try:
+        pw_browser = await pw.chromium.launch(
+            headless=True,
+            args=[f"--remote-debugging-port={port}", "--no-sandbox"],
+        )
+        context = await pw_browser.new_context()
+        if install_submit_hold and ctx is not None:
+            await install_non_get_hold(context, orchestrator, ctx)
+        pw_page = await context.new_page()
+        await pw_page.goto(state.start_url, wait_until="domcontentloaded", timeout=15000)
+
+        bu_browser = Browser(
+            cdp_url=f"http://127.0.0.1:{port}",
+            allowed_domains=allowed_domains,
+            keep_alive=True,
+        )
+
+        async def _cleanup() -> None:
+            with contextlib.suppress(Exception):
+                await pw_browser.close()
+            with contextlib.suppress(Exception):
+                await pw.stop()
+
+        spec = build_agent_bundle(
+            orchestrator,
+            state,
+            ctx=ctx,
+            llm=llm,
+            browser=bu_browser,
+            page=pw_page,
+            approved_hosts=approved_hosts,
+            extend_system_message=extend_system_message,
+            sensitive_data=sensitive_data,
+            judge=judge,
+        )
+        spec.cleanup = _cleanup
+        return spec
+    except Exception:
+        with contextlib.suppress(Exception):
+            if pw_browser is not None:
+                await pw_browser.close()
+        with contextlib.suppress(Exception):
+            await pw.stop()
+        raise

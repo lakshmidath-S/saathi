@@ -15,8 +15,13 @@ os.environ["ANONYMIZED_TELEMETRY"] = "false"
 from saathi.models import StepLog, TaskStatus, WorkerRole  # noqa: E402
 from saathi.orchestrator.engines.base import RuntimeContext  # noqa: E402
 from saathi.orchestrator.engines.completion import VerifierResult, evaluate_completion  # noqa: E402
-from saathi.orchestrator.engines.factory import AgentBuildSpec, build_agent_bundle  # noqa: E402
+from saathi.orchestrator.engines.factory import (  # noqa: E402
+    AgentBuildSpec,
+    build_agent_bundle,
+    build_sandboxed_cdp_bundle,
+)
 from saathi.orchestrator.engines.observer import ReadOnlyObserver  # noqa: E402
+from saathi.orchestrator.engines.safety import require_sandboxed  # noqa: E402
 from saathi.orchestrator.engines.stuck import StuckDetector  # noqa: E402
 from saathi.orchestrator.engines.verifiers import verify_task_outcome  # noqa: E402
 
@@ -105,14 +110,14 @@ class BrowserUseEngine:
         self,
         orchestrator: Any,
         *,
-        agent_factory: Callable[..., AgentBuildSpec] | None = None,
+        agent_factory: Callable[..., Any] | None = None,
         timeout_s: float = 1700.0,
         observer_interval_s: float = 0.75,
         verifier: Callable[..., Any] | None = None,
         stuck_detector: StuckDetector | None = None,
     ) -> None:
         self._orch = orchestrator
-        self._agent_factory = agent_factory or build_agent_bundle
+        self._agent_factory = agent_factory or build_sandboxed_cdp_bundle
         self._timeout_s = timeout_s
         self._observer_interval_s = observer_interval_s
         self._verifier = verifier or verify_task_outcome
@@ -132,13 +137,15 @@ class BrowserUseEngine:
         detector = self._stuck_detector or StuckDetector(stall_seconds=120.0)
         stuck_hit = False
         try:
+            require_sandboxed()
             ctx.state.active_worker = WorkerRole.REASONING
             await self._orch._broadcast(ctx.state.id)
 
-            if self._agent_factory is build_agent_bundle:
-                bundle = build_agent_bundle(self._orch, ctx.state, ctx=ctx)
+            if self._agent_factory in (build_agent_bundle, build_sandboxed_cdp_bundle):
+                built = self._agent_factory(self._orch, ctx.state, ctx=ctx)
             else:
-                bundle = self._agent_factory(self._orch, ctx.state)
+                built = self._agent_factory(self._orch, ctx.state)
+            bundle = await built if asyncio.iscoroutine(built) else built
 
             def _on_observer_tick(url: str, title: str, screenshot_b64: str | None) -> None:
                 nonlocal stuck_hit
