@@ -1,0 +1,236 @@
+{
+  "status": "completed",
+  "is_done": true,
+  "is_successful": true,
+  "steps": 2,
+  "judgement_success": true,
+  "turns_observed": [
+    {
+      "turn": 1,
+      "role": "agent",
+      "allow_text_output": true,
+      "tool_names": [
+        "python"
+      ],
+      "output_tool_names": [
+        "finish_from_repl",
+        "finish"
+      ],
+      "instructions_chars": 7372,
+      "messages": [
+        {
+          "msg_type": "ModelRequest",
+          "parts": [
+            {
+              "part_type": "UserPromptPart",
+              "chars": 142,
+              "raw_secret_hits": [],
+              "placeholder_hits": [
+                "<secret:task_token>"
+              ]
+            }
+          ],
+          "instructions": {
+            "chars": 7372,
+            "raw_secret_hits": [],
+            "placeholder_hits": []
+          }
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "role": "agent",
+      "allow_text_output": true,
+      "tool_names": [
+        "python"
+      ],
+      "output_tool_names": [
+        "finish_from_repl",
+        "finish"
+      ],
+      "instructions_chars": 7372,
+      "messages": [
+        {
+          "msg_type": "ModelRequest",
+          "parts": [
+            {
+              "part_type": "UserPromptPart",
+              "chars": 142,
+              "raw_secret_hits": [],
+              "placeholder_hits": [
+                "<secret:task_token>"
+              ]
+            }
+          ],
+          "instructions": {
+            "chars": 7372,
+            "raw_secret_hits": [],
+            "placeholder_hits": []
+          }
+        },
+        {
+          "msg_type": "ModelResponse",
+          "parts": [
+            {
+              "part_type": "ToolCallPart",
+              "tool_name": "python",
+              "chars": 460,
+              "raw_secret_hits": [],
+              "placeholder_hits": []
+            }
+          ]
+        },
+        {
+          "msg_type": "ModelRequest",
+          "parts": [
+            {
+              "part_type": "ToolReturnPart",
+              "chars": 291,
+              "raw_secret_hits": [],
+              "placeholder_hits": [
+                "<secret:demo_otp>"
+              ],
+              "images": [
+                {
+                  "media_type": "image/jpeg",
+                  "bytes": 33469
+                },
+                {
+                  "media_type": "image/jpeg",
+                  "bytes": 33469
+                }
+              ],
+              "tool_name": "python"
+            }
+          ],
+          "instructions": {
+            "chars": 7372,
+            "raw_secret_hits": [],
+            "placeholder_hits": []
+          }
+        }
+      ]
+    },
+    {
+      "turn": 3,
+      "role": "judge",
+      "allow_text_output": true,
+      "tool_names": [
+        "python"
+      ],
+      "output_tool_names": [
+        "finish_from_repl",
+        "finish"
+      ],
+      "instructions_chars": 7372,
+      "messages": [
+        {
+          "msg_type": "ModelRequest",
+          "parts": [
+            {
+              "part_type": "UserPromptPart",
+              "chars": 142,
+              "raw_secret_hits": [],
+              "placeholder_hits": [
+                "<secret:task_token>"
+              ]
+            }
+          ],
+          "instructions": {
+            "chars": 7372,
+            "raw_secret_hits": [],
+            "placeholder_hits": []
+          }
+        },
+        {
+          "msg_type": "ModelResponse",
+          "parts": [
+            {
+              "part_type": "ToolCallPart",
+              "tool_name": "python",
+              "chars": 460,
+              "raw_secret_hits": [],
+              "placeholder_hits": []
+            }
+          ]
+        },
+        {
+          "msg_type": "ModelRequest",
+          "parts": [
+            {
+              "part_type": "ToolReturnPart",
+              "chars": 291,
+              "raw_secret_hits": [],
+              "placeholder_hits": [
+                "<secret:demo_otp>"
+              ],
+              "images": [
+                {
+                  "media_type": "image/jpeg",
+                  "bytes": 33469
+                },
+                {
+                  "media_type": "image/jpeg",
+                  "bytes": 33469
+                }
+              ],
+              "tool_name": "python"
+            }
+          ],
+          "instructions": {
+            "chars": 7372,
+            "raw_secret_hits": [],
+            "placeholder_hits": []
+          }
+        },
+        {
+          "msg_type": "ModelResponse",
+          "parts": [
+            {
+              "part_type": "ToolCallPart",
+              "tool_name": "finish",
+              "chars": 78,
+              "raw_secret_hits": [
+                "task_token"
+              ],
+              "placeholder_hits": []
+            }
+          ]
+        },
+        {
+          "msg_type": "ModelRequest",
+          "parts": [
+            {
+              "part_type": "ToolReturnPart",
+              "chars": 23,
+              "raw_secret_hits": [],
+              "placeholder_hits": [],
+              "tool_name": "finish"
+            },
+            {
+              "part_type": "UserPromptPart",
+              "chars": 2267,
+              "raw_secret_hits": [],
+              "placeholder_hits": [
+                "<secret:task_token>"
+              ],
+              "images": [
+                {
+                  "media_type": "image/jpeg",
+                  "bytes": 33469
+                }
+              ]
+            }
+          ],
+          "instructions": {
+            "chars": 7372,
+            "raw_secret_hits": [],
+            "placeholder_hits": []
+          }
+        }
+      ]
+    }
+  ],
+  "http_note": "FunctionModel executes in-process without HTTP; real HTTP payloads checked at lab."
+}

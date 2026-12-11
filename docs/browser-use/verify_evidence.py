@@ -282,6 +282,18 @@ def browser_use_checks() -> None:
     except Exception as exc:
         bad("B-17", f"REPL helper verification failed: {exc!r}")
 
+    try:
+        from browser_use.repl import redact
+
+        redacted = redact("otp 948271", {"demo_otp": "948271"})
+        check(
+            "B-18",
+            redacted == "otp <secret:demo_otp>" and "948271" not in redacted,
+            "browser_use.repl.redact replaces sensitive_data values with <secret:name> placeholders",
+        )
+    except Exception as exc:
+        bad("B-18", f"redact check failed: {exc!r}")
+
 
 def main() -> int:
     ap = argparse.ArgumentParser()
