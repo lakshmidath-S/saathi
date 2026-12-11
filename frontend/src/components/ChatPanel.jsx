@@ -1,13 +1,53 @@
 import React, { useEffect, useRef, useState } from "react";
+import { api } from "../api";
 
-function HandoffCard({ handoff, onResolve, disabled }) {
+function HandoffCard({ handoff, onResolve, onUploadedSessionFile, disabled }) {
   const [inputValue, setInputValue] = useState("");
   const [saveToVault, setSaveToVault] = useState(true);
+  const [selectedDocId, setSelectedDocId] = useState("");
+  const [saveRole, setSaveRole] = useState(true);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [docUploadError, setDocUploadError] = useState(null);
+  const [uploadedDocs, setUploadedDocs] = useState([]);
 
   if (!handoff) return null;
 
   const needsTextInput = handoff.type === "missing_info" || handoff.type === "otp";
+  const isMissingDoc = handoff.type === "missing_document";
   const isCaptcha = handoff.type === "captcha";
+  const docChoices = [...(handoff.available_documents || []), ...uploadedDocs];
+
+  const handleUploadHandoffFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setDocUploadError(null);
+    setUploadingDoc(true);
+    try {
+      const reg = await api.createVaultBatch([
+        { display_name: file.name, declared_size: file.size, mime_type: file.type || null },
+      ]);
+      const docMeta = reg.files[0];
+      const uploaded = await api.uploadVaultBatchFile(reg.batch_id, docMeta.doc_id, file);
+      setUploadedDocs((prev) => [
+        ...prev,
+        {
+          doc_id: uploaded.doc_id,
+          display_name: uploaded.display_name,
+          mime_type: uploaded.mime_type,
+          size_bytes: uploaded.size_bytes,
+          page_count: uploaded.page_count,
+          doc_role: null,
+        },
+      ]);
+      setSelectedDocId(uploaded.doc_id);
+      if (onUploadedSessionFile) await onUploadedSessionFile();
+    } catch (err) {
+      setDocUploadError(err.message || "Could not upload document.");
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
 
   const handleSubmit = (approved) => {
     onResolve({
@@ -15,6 +55,8 @@ function HandoffCard({ handoff, onResolve, disabled }) {
       approved,
       value: needsTextInput ? inputValue : null,
       save_to_vault: handoff.type === "missing_info" ? saveToVault : false,
+      doc_id: isMissingDoc ? selectedDocId || null : handoff.selected_doc_id || null,
+      save_role: isMissingDoc ? saveRole : false,
     });
   };
 
@@ -64,21 +106,83 @@ function HandoffCard({ handoff, onResolve, disabled }) {
                     checked={saveToVault}
                     onChange={(e) => setSaveToVault(e.target.checked)}
                   />
-                  Save this value to the Reference Vault
+                  Save this value to my Saathi Vault
                 </label>
               )}
             </>
           )}
 
+          {isMissingDoc && (
+            <div className="space-y-2 rounded border border-slate-700/80 bg-slate-950/70 p-2.5">
+              {docChoices.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-medium text-slate-300">Session files:</p>
+                  {docChoices.map((doc) => (
+                    <label key={doc.doc_id} className="flex cursor-pointer items-center gap-2 text-[11px] text-slate-200">
+                      <input
+                        type="radio"
+                        name={`doc-${handoff.id}`}
+                        checked={selectedDocId === doc.doc_id}
+                        onChange={() => setSelectedDocId(doc.doc_id)}
+                        disabled={disabled}
+                      />
+                      <span className="truncate font-medium">{doc.display_name}</span>
+                      <span className="text-slate-400">
+                        ({doc.doc_role || "unassigned"} · {doc.page_count}p)
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] text-slate-300">
+                  Or upload a PDF/JPEG/PNG for this session:
+                  <input
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                    onChange={handleUploadHandoffFile}
+                    disabled={disabled || uploadingDoc}
+                    className="mt-1 block w-full text-[11px] text-slate-300"
+                  />
+                </label>
+                {docUploadError && <p className="mt-1 text-[11px] text-rose-300">{docUploadError}</p>}
+              </div>
+
+              {handoff.doc_role && (
+                <label className="flex items-center gap-2 text-[11px] text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={saveRole}
+                    onChange={(e) => setSaveRole(e.target.checked)}
+                    disabled={disabled}
+                  />
+                  Label selected file as <code className="text-indigo-300">{handoff.doc_role}</code> for this session
+                </label>
+              )}
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={disabled || (needsTextInput && !inputValue.trim()) ||
-                (handoff.field_key === "practice_otp" && !/^[0-9]{6}$/.test(inputValue))}
+              disabled={
+                disabled ||
+                uploadingDoc ||
+                (needsTextInput && !inputValue.trim()) ||
+                (isMissingDoc && !selectedDocId) ||
+                (handoff.field_key === "practice_otp" && !/^[0-9]{6}$/.test(inputValue))
+              }
               onClick={() => handleSubmit(true)}
               className="rounded-md bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isCaptcha ? "CAPTCHA Solved · Resume" : needsTextInput ? "Submit & Resume" : "Approve & Continue"}
+              {isCaptcha
+                ? "CAPTCHA Solved · Resume"
+                : isMissingDoc
+                ? "Attach & Resume"
+                : needsTextInput
+                ? "Submit & Resume"
+                : "Approve & Continue"}
             </button>
             <button
               type="button"
@@ -101,6 +205,7 @@ export default function ChatPanel({
   onStartTask,
   onSendFollowup,
   onResolveHandoff,
+  onRefreshVault,
   busy,
 }) {
   const [input, setInput] = useState("");
@@ -136,7 +241,7 @@ export default function ChatPanel({
             <h2 className="font-semibold text-white">{choice === "practice" ? "PAN verification" : "Start a task"}</h2>
             <p className="mt-2 leading-relaxed">
               {choice === "practice" ? "Saathi fills the fictional practice record. You enter the code from the simulator’s inbox and see the PAN status." :
-                choice === "local" ? "Practise an income certificate application with the local form and reference vault." :
+                choice === "local" ? "Practise an income certificate application using your Saathi Vault." :
                 "Enter a task for the selected portal below."}
             </p>
           </div>
@@ -171,6 +276,7 @@ export default function ChatPanel({
                     <HandoffCard
                       handoff={msg.handoff}
                       onResolve={onResolveHandoff}
+                      onUploadedSessionFile={onRefreshVault}
                       disabled={busy || task.pending_handoff?.id !== msg.handoff.id}
                     />
                   )}

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Protocol
 
 from saathi.models import VaultDocumentView, VaultFieldView, VaultSnapshot
+from saathi.vault.registry import PREDEFINED_FIELDS
 
 
 class VaultProvider(Protocol):
@@ -68,6 +69,23 @@ def _mask_value(value: str, sensitive: bool) -> str:
     return f"{'•' * 6}{visible}"
 
 
+_REFERENCE_DEMO_VALUES: dict[str, str] = {
+    "full_name": "Aarav Sharma",
+    "father_or_husband_name": "Rajesh Sharma",
+    "date_of_birth": "1999-05-14",
+    "gender": "Male",
+    "mobile_number": "9876543210",
+    "email": "aarav.sharma@example.in",
+    "address_line": "14 MG Road, Indiranagar",
+    "district": "Bengaluru Urban",
+    "state": "Karnataka",
+    "pincode": "560038",
+    "occupation": "Salaried",
+    "annual_family_income": "180000",
+    "purpose": "",
+}
+
+
 class ReferenceVault:
     """In-memory reference vault stub for outer-interface wiring and testing.
 
@@ -78,19 +96,13 @@ class ReferenceVault:
         self._locked = False
         self._scratch_dir = scratch_dir or (Path(__file__).resolve().parent.parent.parent / "vault_data" / "ref_docs")
         self._fields: dict[str, _FieldSpec] = {
-            "full_name": _FieldSpec("Applicant Full Name", "Identity", False, "Aarav Sharma"),
-            "father_or_husband_name": _FieldSpec("Father / Husband Name", "Family", False, "Rajesh Sharma"),
-            "date_of_birth": _FieldSpec("Date of Birth", "Identity", True, "1999-05-14"),
-            "gender": _FieldSpec("Gender", "Identity", False, "Male"),
-            "mobile_number": _FieldSpec("Mobile Number", "Contact", True, "9876543210"),
-            "email": _FieldSpec("Email Address", "Contact", False, "aarav.sharma@example.in"),
-            "address_line": _FieldSpec("Residential Address", "Address", True, "14 MG Road, Indiranagar"),
-            "district": _FieldSpec("District", "Address", False, "Bengaluru Urban"),
-            "state": _FieldSpec("State", "Address", False, "Karnataka"),
-            "pincode": _FieldSpec("PIN Code", "Address", False, "560038"),
-            "occupation": _FieldSpec("Occupation", "Income", False, "Salaried"),
-            "annual_family_income": _FieldSpec("Annual Family Income (INR)", "Income", True, "180000"),
-            "purpose": _FieldSpec("Purpose of Certificate", "Application", False, ""),
+            defn.key: _FieldSpec(
+                label=defn.label,
+                category=defn.category,
+                sensitive=defn.sensitive,
+                value=_REFERENCE_DEMO_VALUES.get(defn.key, ""),
+            )
+            for defn in PREDEFINED_FIELDS
         }
         self._documents: dict[str, _DocSpec] = {
             "aadhaar_card": _DocSpec("Aadhaar Card (Identity & Address)", "identity_proof", "aadhaar_reference.txt", True),

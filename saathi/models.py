@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 def utc_now_iso() -> str:
@@ -56,6 +56,7 @@ class HandoffType(str, Enum):
     APPROVAL = "approval"
     SENSITIVE_FIELD = "sensitive_field"
     MISSING_INFO = "missing_info"
+    MISSING_DOCUMENT = "missing_document"
     OTP = "otp"
     CAPTCHA = "captcha"
     LEGAL_DECLARATION = "legal_declaration"
@@ -70,6 +71,9 @@ class HandoffRequest(BaseModel):
     title: str
     description: str
     field_key: str | None = None
+    doc_role: str | None = None
+    selected_doc_id: str | None = None
+    available_documents: list[dict[str, Any]] = Field(default_factory=list)
     proposed_action: dict[str, Any] | None = None
     target_label: str | None = None
     resolved: bool = False
@@ -82,6 +86,8 @@ class HandoffResponse(BaseModel):
     approved: bool = True
     value: str | None = None
     save_to_vault: bool = False
+    doc_id: str | None = None
+    save_role: bool = False
 
 
 class ChatMessage(BaseModel):
@@ -118,6 +124,105 @@ class PageSignals(BaseModel):
     scroll_y: int = 0
 
 
+VaultFieldType = Literal["text", "date", "number", "tel", "email", "select"]
+PROFILE_SCHEMA_VERSION = 1
+
+
+class FieldDefinition(BaseModel):
+    """Typed metadata for a predefined or approved custom vault field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    label: str
+    category: str = "General"
+    type: VaultFieldType = "text"
+    sensitive: bool = False
+    aliases: list[str] = Field(default_factory=list)
+    validation_pattern: str | None = None
+    options: list[str] = Field(default_factory=list)
+    role_hints: list[str] = Field(default_factory=list)
+    is_custom: bool = False
+
+
+class ApprovedCustomKeySpec(BaseModel):
+    """Persisted definition for a user-approved custom profile key."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(min_length=1, max_length=80)
+    type: VaultFieldType = "text"
+    sensitive: bool = True
+    category: str = Field(default="Custom", min_length=1, max_length=40)
+    aliases: list[str] = Field(default_factory=list)
+    role_hints: list[str] = Field(default_factory=list)
+
+    @field_validator("label", "category")
+    @classmethod
+    def _strip_non_empty(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Value cannot be blank.")
+        return cleaned
+
+
+class ConfirmedProfile(BaseModel):
+    """Persisted confirmed profile schema (no drafts, documents, or previews)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: int = Field(default=PROFILE_SCHEMA_VERSION, ge=1)
+    revision: int = Field(default=0, ge=0)
+    fields: dict[str, str] = Field(default_factory=dict)
+    approved_custom_keys: dict[str, ApprovedCustomKeySpec] = Field(default_factory=dict)
+
+    @field_validator("fields")
+    @classmethod
+    def _validate_fields(cls, value: dict[str, str]) -> dict[str, str]:
+        cleaned: dict[str, str] = {}
+        for k, v in value.items():
+            if not isinstance(k, str) or not k.strip():
+                raise ValueError("Field key must be a non-empty string.")
+            if not isinstance(v, str) or not v.strip():
+                raise ValueError(f"Confirmed value for '{k}' must be a non-empty string.")
+            cleaned[k] = v.strip()
+        return cleaned
+
+
+class KnownKeyCandidate(BaseModel):
+    """Vision extraction candidate matching a known profile key."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(min_length=1, max_length=64)
+    value: str = Field(min_length=1, max_length=500)
+    source_label: str = Field(min_length=1, max_length=120)
+    evidence: str = Field(min_length=1, max_length=300)
+
+
+class SuggestedKeyCandidate(BaseModel):
+    """Vision extraction candidate proposing a new concept outside known keys."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    suggested_label: str = Field(min_length=1, max_length=80)
+    suggested_type: VaultFieldType = "text"
+    value: str = Field(min_length=1, max_length=500)
+    source_label: str = Field(min_length=1, max_length=120)
+    evidence: str = Field(min_length=1, max_length=300)
+
+
+RawVisionCandidate = KnownKeyCandidate | SuggestedKeyCandidate
+
+
+class RawVisionPageResponse(BaseModel):
+    """Structured output returned by the vision worker for one document page."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    candidates: list[RawVisionCandidate] = Field(max_length=40)
+
+
 class VaultFieldView(BaseModel):
     key: str
     label: str
@@ -126,6 +231,8 @@ class VaultFieldView(BaseModel):
     has_value: bool = False
     masked_value: str = ""
     raw_value: str | None = None
+    type: VaultFieldType = "text"
+    is_custom: bool = False
 
 
 class VaultDocumentView(BaseModel):
@@ -135,14 +242,53 @@ class VaultDocumentView(BaseModel):
     available: bool = False
     filename: str | None = None
     status: str = "reference_stub"
+    doc_id: str | None = None
+    batch_id: str | None = None
+    display_name: str | None = None
+    mime_type: str | None = None
+    size_bytes: int = 0
+    page_count: int = 0
+    doc_role: str | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+
+
+class VaultLimitsView(BaseModel):
+    max_files_per_batch: int
+    max_file_bytes: int
+    max_session_bytes: int
+    max_pages_per_file: int
+    accepted_types: list[str] = Field(default_factory=lambda: ["application/pdf", "image/jpeg", "image/png"])
 
 
 class VaultSnapshot(BaseModel):
-    is_reference_stub: bool = True
+    document_provider: str = "ollama"
+    is_reference_stub: bool = False
     locked: bool = False
     note: str
+    session_id: str = ""
+    storage_ready: bool = True
+    storage_status: Literal["ready", "unavailable"] = "ready"
+    storage_error_code: str | None = None
+    storage_error_message: str | None = None
+    key_backend: str = ""
+    revision: int = 0
+    active_batches: list[str] = Field(default_factory=list)
+    limits: VaultLimitsView | None = None
     fields: list[VaultFieldView]
     documents: list[VaultDocumentView]
+
+
+class VaultFieldDetail(BaseModel):
+    key: str
+    label: str
+    category: str
+    type: VaultFieldType = "text"
+    sensitive: bool = False
+    is_custom: bool = False
+    has_value: bool = False
+    value: str = ""
+    revision: int = 0
 
 
 class TaskStartRequest(BaseModel):

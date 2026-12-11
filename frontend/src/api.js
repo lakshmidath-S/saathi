@@ -1,22 +1,43 @@
 const API_BASE = "";
 
+async function parseErrorResponse(res) {
+  const body = await res.text();
+  let detail = body;
+  let code = null;
+  let currentRevision = null;
+  try {
+    const payload = JSON.parse(body);
+    if (typeof payload.detail === "string") detail = payload.detail;
+    if (typeof payload.code === "string") code = payload.code;
+    if (typeof payload.current_revision === "number") currentRevision = payload.current_revision;
+  } catch {
+    // A proxy may return plain text.
+  }
+  const error = new Error(detail || `HTTP ${res.status}`);
+  error.status = res.status;
+  error.code = code;
+  error.currentRevision = currentRevision;
+  return error;
+}
+
 async function request(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  const isBinaryBody =
+    typeof Blob !== "undefined" && options.body instanceof Blob ||
+    options.body instanceof ArrayBuffer ||
+    ArrayBuffer.isView(options.body) ||
+    (typeof FormData !== "undefined" && options.body instanceof FormData);
+
+  if (!isBinaryBody && options.body !== undefined && !("Content-Type" in headers) && !("content-type" in headers)) {
+    headers["Content-Type"] = "application/json";
+  }
+
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
     ...options,
+    headers,
   });
   if (!res.ok) {
-    const body = await res.text();
-    let detail = body;
-    try {
-      const payload = JSON.parse(body);
-      if (typeof payload.detail === "string") detail = payload.detail;
-    } catch {
-      // A proxy may return plain text.
-    }
-    const error = new Error(detail || `HTTP ${res.status}`);
-    error.status = res.status;
-    throw error;
+    throw await parseErrorResponse(res);
   }
   return res.json();
 }
@@ -27,12 +48,61 @@ export const api = {
   pingWorkers: () => request("/api/workers/ping", { method: "POST" }),
   updateWorker: (id, body) =>
     request(`/api/workers/${id}`, { method: "PUT", body: JSON.stringify(body) }),
-  getVault: (reveal = false) => request(`/api/vault?reveal=${reveal}`),
-  updateVaultField: (key, value) =>
+
+  getVault: (signal) => request("/api/vault", { signal }),
+  retryVault: () => request("/api/vault/retry", { method: "POST" }),
+  getVaultField: (key, signal) =>
+    request(`/api/vault/fields/${encodeURIComponent(key)}`, { signal }),
+  updateVaultField: (key, value, expectedRevision, clear = false) =>
     request(`/api/vault/fields/${encodeURIComponent(key)}`, {
       method: "PUT",
-      body: JSON.stringify({ value }),
+      body: JSON.stringify({ value, expected_revision: expectedRevision, clear }),
     }),
+
+  createVaultBatch: (files) =>
+    request("/api/vault/batches", {
+      method: "POST",
+      body: JSON.stringify({ files }),
+    }),
+  uploadVaultBatchFile: (batchId, fileId, file, signal) =>
+    request(`/api/vault/batches/${encodeURIComponent(batchId)}/files/${encodeURIComponent(fileId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+      signal,
+    }),
+  extractVaultBatch: (batchId, retryFailedOnly = true) =>
+    request(`/api/vault/batches/${encodeURIComponent(batchId)}/extract`, {
+      method: "POST",
+      body: JSON.stringify({ retry_failed_only: retryFailedOnly }),
+    }),
+  getVaultBatch: (batchId, signal) =>
+    request(`/api/vault/batches/${encodeURIComponent(batchId)}`, { signal }),
+  confirmVaultBatch: (batchId, payload) =>
+    request(`/api/vault/batches/${encodeURIComponent(batchId)}/confirm`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  cancelVaultBatch: (batchId) =>
+    request(`/api/vault/batches/${encodeURIComponent(batchId)}`, { method: "DELETE" }),
+  deleteVaultDocument: (docId) =>
+    request(`/api/vault/documents/${encodeURIComponent(docId)}`, { method: "DELETE" }),
+  setDocumentRole: (docId, docRole) =>
+    request(`/api/vault/documents/${encodeURIComponent(docId)}/role`, {
+      method: "PUT",
+      body: JSON.stringify({ doc_role: docRole }),
+    }),
+  fetchPagePreviewBlob: async (docId, pageNumber, signal) => {
+    const res = await fetch(
+      `${API_BASE}/api/vault/documents/${encodeURIComponent(docId)}/pages/${encodeURIComponent(pageNumber)}`,
+      { headers: { Accept: "image/png" }, signal },
+    );
+    if (!res.ok) {
+      throw await parseErrorResponse(res);
+    }
+    return res.blob();
+  },
+
   getActiveTask: () => request("/api/tasks/active"),
   getTask: (taskId, signal) => request(`/api/tasks/${taskId}`, { signal }),
   startTask: (goal, start_url, mode) =>
@@ -53,6 +123,10 @@ export const api = {
   stopTask: (taskId) =>
     request(`/api/tasks/${taskId}/stop`, { method: "POST" }),
 };
+
+export function vaultSessionChanged(previousVault, nextVault) {
+  return Boolean(previousVault?.session_id && nextVault?.session_id && previousVault.session_id !== nextVault.session_id);
+}
 
 export function newerTaskSnapshot(current, snapshot) {
   if (current?.id !== snapshot.id || current.revision >= snapshot.revision) return current;
@@ -101,7 +175,6 @@ export function connectTaskSocket(taskId, onState, onReconnecting, onMissing) {
     ws.onclose = () => {
       if (closed) return;
       onReconnecting(true);
-      // The task may have finished while the socket was down.
       resync?.abort();
       resync = new AbortController();
       api.getTask(taskId, resync.signal).then(publish).catch((error) => {

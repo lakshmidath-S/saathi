@@ -1,46 +1,56 @@
 import React, { useEffect, useState } from "react";
 import PortalView from "./PortalView";
+import VaultPanel from "./VaultPanel";
 
 export default function LiveWorkspacePanel({
   task,
   startUrl,
   choice,
   vault,
-  revealVault,
-  onToggleRevealVault,
+  vaultError,
+  onRetryVault,
+  workers,
+  mode,
+  onOpenWorkers,
+  onPingWorkers,
+  batch,
+  uploadStates,
+  uploadError,
+  onSelectFiles,
+  onRetryFile,
+  onRetryExtraction,
+  onCancelBatch,
+  onDeleteDocument,
+  onSetDocumentRole,
+  onRevealField,
   onUpdateVaultField,
+  reviewSlot,
 }) {
   const [activeTab, setActiveTab] = useState("portal");
   useEffect(() => { setActiveTab("portal"); }, [choice]);
   useEffect(() => {
     if (task?.id) setActiveTab("browser");
   }, [task?.id, task?.pending_handoff?.id]);
-  const [editingKey, setEditingKey] = useState(null);
-  const [editValue, setEditValue] = useState("");
 
   const elements = task?.dom_elements || [];
   const logs = task?.step_logs || [];
-
-  const handleSaveField = async (key) => {
-    await onUpdateVaultField(key, editValue);
-    setEditingKey(null);
-    setEditValue("");
-  };
 
   return (
     <section className="flex h-full flex-col bg-slate-950">
       {/* Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/50 px-4 py-2">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Workspace views">
           {[
             { id: "portal", label: "Browse portal" },
             { id: "browser", label: "Task view" },
             { id: "dom", label: `DOM Elements (${elements.length})` },
-            { id: "vault", label: "Vault Reference" },
+            { id: "vault", label: "Vault" },
           ].map((tab) => (
             <button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 activeTab === tab.id
@@ -168,111 +178,28 @@ export default function LiveWorkspacePanel({
           </div>
         )}
 
-        {activeTab === "vault" && vault && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-500/30 bg-indigo-950/30 p-3 text-xs">
-              <div>
-                <p className="font-semibold text-indigo-200">
-                  Personal Vault · Reference Interface
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-300">{vault.note}</p>
-              </div>
-              <button
-                type="button"
-                onClick={onToggleRevealVault}
-                className="rounded-md border border-indigo-500/40 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-indigo-200 hover:bg-slate-800"
-              >
-                {revealVault ? "Mask Values" : "Reveal Reference Values"}
-              </button>
-            </div>
-
-            <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Profile Fields ({vault.fields.length})
-              </h3>
-              <div className="divide-y divide-slate-800 rounded-lg border border-slate-800 bg-slate-900/40">
-                {vault.fields.map((f) => (
-                  <div key={f.key} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <code className="font-mono text-indigo-300">{f.key}</code>
-                        {f.sensitive && (
-                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
-                            Sensitive Gate
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-400">{f.label}</p>
-                    </div>
-
-                    {editingKey === f.key ? (
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="text"
-                          value={editValue}
-                          onChange={(e) => setEditValue(e.target.value)}
-                          className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleSaveField(f.key)}
-                          className="rounded bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white"
-                        >
-                          Save
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingKey(null)}
-                          className="rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-300"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[11px] text-slate-200">
-                          {revealVault && f.raw_value !== null ? f.raw_value || "(empty)" : f.masked_value}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingKey(f.key);
-                            setEditValue(f.raw_value || "");
-                          }}
-                          className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:border-slate-500"
-                        >
-                          Edit
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Supporting Documents ({vault.documents.length})
-              </h3>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {vault.documents.map((doc) => (
-                  <div
-                    key={doc.key}
-                    className="rounded-lg border border-slate-800 bg-slate-900/50 p-3 text-xs"
-                  >
-                    <div className="flex items-center justify-between">
-                      <code className="font-mono text-indigo-300">{doc.key}</code>
-                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                        Ready (Stub)
-                      </span>
-                    </div>
-                    <p className="mt-1 text-slate-200">{doc.label}</p>
-                    <p className="mt-0.5 text-[11px] text-slate-500">{doc.filename}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+        {activeTab === "vault" && (
+          <VaultPanel
+            vault={vault}
+            vaultError={vaultError}
+            onRetryVault={onRetryVault}
+            workers={workers}
+            mode={mode}
+            onOpenWorkers={onOpenWorkers}
+            onPingWorkers={onPingWorkers}
+            batch={batch}
+            uploadStates={uploadStates}
+            uploadError={uploadError}
+            onSelectFiles={onSelectFiles}
+            onRetryFile={onRetryFile}
+            onRetryExtraction={onRetryExtraction}
+            onCancelBatch={onCancelBatch}
+            onDeleteDocument={onDeleteDocument}
+            onSetDocumentRole={onSetDocumentRole}
+            onRevealField={onRevealField}
+            onUpdateField={onUpdateVaultField}
+            reviewSlot={reviewSlot}
+          />
         )}
       </div>
     </section>

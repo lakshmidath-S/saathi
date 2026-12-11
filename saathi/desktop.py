@@ -72,4 +72,8 @@ def launch_desktop_app() -> None:
         server.should_exit = True
 
     window.events.closed += _on_closed
-    webview.start()
+    try:
+        webview.start()
+    finally:
+        server.should_exit = True
+        server_thread.join(timeout=5.0)

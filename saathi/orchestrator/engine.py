@@ -204,6 +204,12 @@ class TaskOrchestrator:
         await self._broadcast(task_id)
         return ctx.state
 
+    async def shutdown(self) -> None:
+        if self._active_task_id and self._active_task_id in self._tasks:
+            prev = self._tasks[self._active_task_id]
+            if prev.state.status in (TaskStatus.RUNNING, TaskStatus.AWAITING_HANDOFF):
+                await self.stop_task(self._active_task_id, reason="Controller shutting down.")
+
     async def _wait_for_handoff(self, ctx: _RuntimeContext, handoff: HandoffRequest) -> HandoffResponse | None:
         ctx.state.status = TaskStatus.AWAITING_HANDOFF
         ctx.state.active_worker = None
@@ -301,7 +307,7 @@ class TaskOrchestrator:
 
     async def _run_loop(self, ctx: _RuntimeContext) -> None:
         history: list[str] = []
-        approved_sensitive: set[str] = set()
+        approved_sensitive: set[tuple[str, str, str]] = set()
         resolved_otp_urls: set[str] = set()
         resolved_captcha_urls: set[str] = set()
         attempts = set()
@@ -408,10 +414,15 @@ class TaskOrchestrator:
                         ], sort_keys=True).encode()).digest()
                         if fingerprint in attempts:
                             raise RuntimeError("The worker repeated an action on an unchanged page. Stopped to avoid repeating it.")
-                        attempts.add(fingerprint)
 
                         # 4. Deterministic Policy Evaluation
-                        decision = self.policy.evaluate_action(action, elements, self.vault, approved_sensitive)
+                        decision = self.policy.evaluate_action(
+                            action,
+                            elements,
+                            self.vault,
+                            approved_sensitive,
+                            current_url=signals.url,
+                        )
                         if not decision.allowed and decision.handoff:
                             handoff = decision.handoff
                             reply = await self._wait_for_handoff(ctx, handoff)
@@ -430,7 +441,26 @@ class TaskOrchestrator:
                                 history.append("The page changed during approval. Recheck the target.")
                                 continue
 
-                            if handoff.type == HandoffType.MISSING_INFO and handoff.field_key:
+                            if handoff.type == HandoffType.MISSING_DOCUMENT:
+                                chosen_doc_id = (reply.doc_id or "").strip()
+                                if not chosen_doc_id or not self.vault.has_document(chosen_doc_id):
+                                    history.append("Selected document was unavailable or expired; choose a valid file.")
+                                    self._append_message(
+                                        ctx,
+                                        "system",
+                                        "That session document is unavailable or expired. Please select or upload a file.",
+                                    )
+                                    continue
+                                if reply.save_role and handoff.doc_role and hasattr(self.vault, "set_document_role"):
+                                    self.vault.set_document_role(chosen_doc_id, handoff.doc_role)
+                                action = {
+                                    "tool": "upload_document",
+                                    "index": action["index"],
+                                    "doc_key": handoff.doc_role or handoff.field_key or chosen_doc_id,
+                                    "doc_id": chosen_doc_id,
+                                }
+                                self._append_message(ctx, "user", f"Selected document '{chosen_doc_id}' for upload.")
+                            elif handoff.type == HandoffType.MISSING_INFO and handoff.field_key:
                                 val = (reply.value or "").strip()
                                 if not val:
                                     history.append(f"Missing info for {handoff.field_key} left blank")
@@ -442,12 +472,25 @@ class TaskOrchestrator:
                                     action = {"tool": "type_text", "index": action["index"], "text": val}
                                 self._append_message(ctx, "user", f"Provided '{handoff.field_key}' via handoff.")
                             else:
+                                if handoff.type == HandoffType.APPROVAL and handoff.selected_doc_id:
+                                    if not self.vault.has_document(handoff.selected_doc_id):
+                                        history.append("Approved document expired before upload; reselect a file.")
+                                        self._append_message(
+                                            ctx,
+                                            "system",
+                                            "That session document expired before upload. Please choose another file.",
+                                        )
+                                        continue
                                 if handoff.type == HandoffType.SENSITIVE_FIELD and handoff.field_key:
-                                    approved_sensitive.add(handoff.field_key)
+                                    target = self.policy._find_element(action.get("index"), elements)
+                                    approved_sensitive.add(
+                                        self.policy.sensitive_binding(handoff.field_key, target, signals.url)
+                                    )
                                 action = handoff.proposed_action or action
                                 self._append_message(ctx, "user", f"Approved: {handoff.title}")
 
                         # 5. Execute locally in Playwright
+                        attempts.add(fingerprint)
                         logged_action = {k: v for k, v in action.items() if k != "text"}
                         try:
                             outcome = await execute_action(page, action, elements, self.vault)
