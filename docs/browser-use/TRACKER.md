@@ -2,8 +2,8 @@
 
 **Created:** 2026-12-09
 **Evidence pinned to:** Saathi commit `6b8f80fcbe639631808893c00f9d0088b996fe65`, browser-use `1.0.12`
-**Last updated:** 2026-12-11 (agent: T3.4 DONE — Safety wrapper, sandbox check, domain allowlist, non-GET hold)
-**Current task:** T5.1 (TODO: Lab run sheet docs/browser-use/LAB_RUN.md)
+**Last updated:** 2026-12-11 (agent: T5.1 DONE — all non-lab tasks DONE; T1.3b and T4.1 AWAITING-LAB)
+**Current task:** None remaining offline (`T1.3b` and `T4.1` `AWAITING-LAB`; run sheet at `docs/browser-use/LAB_RUN.md`)
 **Baseline (from T0.1):** tests 10 pass (8 Python + 2 Node) / 0 fail; `verify_evidence.py` 0 FAILED (32 ok)
 
 ---
@@ -78,7 +78,7 @@
 
 | ID | Title | Depends | Status | Evidence / notes |
 |---|---|---|---|---|
-| T5.1 | Lab run sheet (`docs/browser-use/LAB_RUN.md`) | T3.4 | TODO | Exact commands and env vars for `T1.3b` and `T4.1` only (no caveats) |
+| T5.1 | Lab run sheet (`docs/browser-use/LAB_RUN.md`) | T3.4 | DONE | Exact commands and env vars for `T1.3b` and `T4.1` written to `docs/browser-use/LAB_RUN.md` (no caveat lists); `verify_evidence.py` -> 35 ok, 0 FAILED; relies on D-016, OQ-1..OQ-3 |
 
 ### Parked
 
@@ -126,7 +126,8 @@
 
 | Date | Task | What was done | Commit | `verify_evidence.py` | Result |
 |---|---|---|---|---|---|
-| 2026-12-11 | T3.4 | Built safety wrapper (`engines/safety.py`: `SAATHI_SANDBOXED=1` guard, `derive_allowed_domains`, `install_non_get_hold` wired to `FINAL_SUBMIT`), `build_sandboxed_cdp_bundle` in `factory.py`, and `tests/test_safety_wrapper.py` (verified in `podman` against `/sim-portal/step3` POST hold + host unit tests) | pending | 35 ok, 0 FAILED | DONE |
+| 2026-12-11 | T5.1 | Wrote `docs/browser-use/LAB_RUN.md` containing only the exact env vars and commands for lab `T1.3b` and `T4.1` | pending | 35 ok, 0 FAILED | DONE |
+| 2026-12-11 | T3.4 | Built safety wrapper (`engines/safety.py`: `SAATHI_SANDBOXED=1` guard, `derive_allowed_domains`, `install_non_get_hold` wired to `FINAL_SUBMIT`), `build_sandboxed_cdp_bundle` in `factory.py`, and `tests/test_safety_wrapper.py` (verified in `podman` against `/sim-portal/step3` POST hold + host unit tests) | `2daad32` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T3.3 | Implemented `verifiers/{receipt,page,media}.py`, verifier registry, and `StuckDetector` (`engines/stuck.py`), wired L3+L4 into `BrowserUseEngine` & `ReadOnlyObserver`, fixed final observer sampling before `stop()`, verified w/ 6 unit + `podman` real-Chromium fixture tests | `594643b` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T3.2 | Implemented pure `evaluate_completion` (`engines/completion.py`), reused `receipt_confirmation_message` in `engine._finish_on_receipt`, added optional `TaskState.completion` (`saathi/models.py`), wired `BrowserUseEngine`, and added D-008 table + `U-08` contract tests | `2450d16` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T3.1 | Built `request_handoff(kind, message)` (`engines/handoffs.py`), `HANDOFF_SYSTEM_INSTRUCTIONS` in `factory.py`, wired `STOPPED` guard in `BrowserUseEngine`, and added 4 unit tests in `tests/test_handoff_tool.py` | `c6e0942` | 35 ok, 0 FAILED | DONE |
