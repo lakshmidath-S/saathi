@@ -126,6 +126,7 @@
 
 | Date | Task | What was done | Commit | `verify_evidence.py` | Result |
 |---|---|---|---|---|---|
+| 2026-12-11 | Offline integration audit | S-19, S-20 in `EVIDENCE.md` record a scripted UI receipt and reproduced defects. Python suite with browser tests 38/38, frontend 3/3, production UI build passed. T1.3b and T4.1 await lab access. | Tested `c1f94e5` | 35 passed | Findings open |
 | 2026-12-11 | T5.1 | Wrote `docs/browser-use/LAB_RUN.md` containing only the exact env vars and commands for lab `T1.3b` and `T4.1` | pending | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T3.4 | Built safety wrapper (`engines/safety.py`: `SAATHI_SANDBOXED=1` guard, `derive_allowed_domains`, `install_non_get_hold` wired to `FINAL_SUBMIT`), `build_sandboxed_cdp_bundle` in `factory.py`, and `tests/test_safety_wrapper.py` (verified in `podman` against `/sim-portal/step3` POST hold + host unit tests) | `2daad32` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T3.3 | Implemented `verifiers/{receipt,page,media}.py`, verifier registry, and `StuckDetector` (`engines/stuck.py`), wired L3+L4 into `BrowserUseEngine` & `ReadOnlyObserver`, fixed final observer sampling before `stop()`, verified w/ 6 unit + `podman` real-Chromium fixture tests | `594643b` | 35 ok, 0 FAILED | DONE |

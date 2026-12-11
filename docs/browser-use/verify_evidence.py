@@ -139,8 +139,16 @@ def browser_use_checks() -> None:
     H = agent_mod.AgentHistoryList
     h_methods = ("is_done", "is_successful", "final_result", "errors", "number_of_steps", "has_errors")
     h_fields = {f.name for f in dataclasses.fields(H)}
-    check("B-03", all(callable(getattr(H, m, None)) for m in h_methods) and "judgement" in h_fields and not callable(getattr(H, "judgement", None)),
-          "AgentHistoryList exposes methods is_done/is_successful/final_result/errors/number_of_steps/has_errors and field judgement (not a method)")
+    # B-03 / S-20: a plain-text delivery can finish without an affirmative success verdict.
+    try:
+        delivered = H(status="completed", text="Observed", output="Observed", steps=1,
+                      duration_s=1, usage={}, cost_usd=None, partial=None, error=None, messages=[])
+        check("B-03", all(callable(getattr(H, m, None)) for m in h_methods)
+              and "judgement" in h_fields and not callable(getattr(H, "judgement", None))
+              and delivered.is_done() and delivered.is_successful() is None,
+              "AgentHistoryList exposes the history methods and judgement field; a completed delivery can have no success verdict")
+    except Exception as exc:
+        bad("B-03", f"could not inspect a completed delivery without a success verdict: {exc!r}")
 
     doc = inspect.getdoc(Agent) or ""
     check("B-04", "default ChatBrowserUse('bu-4.0')" in doc and "Browser Use Cloud browser" in doc and "Browser('chromium')" in doc,
