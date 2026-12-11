@@ -80,6 +80,37 @@
 
 ---
 
+## T1.2 — `P-1` CDP attach and `P-2` request hold (`SPIKE_MODEL=scripted` plumbing)
+
+- **Date:** 2026-12-11
+- **Status:** **PASS** — `U-01` and `U-02` **VERIFIED** (plumbing only via `SPIKE_MODEL=scripted`; real-model behavior `AWAITING-LAB`)
+- **Files added:** `spike/p1_attach.py`, `spike/p1_output.json`, `spike/p2_route_hold.py`, `spike/p2_output.json`
+- **Command:**
+  ```bash
+  podman run --rm --shm-size=512m --security-opt label=disable \
+    -v "$(pwd):/app:ro" -v "$(pwd)/spike:/app/spike:rw" -v "$(pwd)/docs/browser-use:/app/docs/browser-use:rw" \
+    -e ANONYMIZED_TELEMETRY=false -e SPIKE_MODEL=scripted saathi-spike:latest sh -c '
+      set -e
+      python -m spike.p1_attach
+      python -m spike.p2_route_hold
+    '
+  ```
+
+### `P-1` Observed results (`U-01`)
+
+- Playwright launched headless Chromium (`--remote-debugging-port=<free port>`) and navigated `pw_page` to `/sim-portal`.
+- `Browser(cdp_url=..., allowed_domains=["127.0.0.1"], keep_alive=True)` attached cleanly (`steps=2`, `status="completed"`, `is_done=True`, `is_successful=True`).
+- **Existing page vs new tab:** `initial_info` immediately read `/sim-portal` (`title="e-District · Income Certificate"`), `initial_tabs` and `final_tabs` contained only the single existing target (`5C37A13EAE804A5F66754A535340670A`), and `acted_on_existing_target=True`.
+- **Concurrent Playwright observer:** `7/7` periodic `pw_page.screenshot(type="jpeg")` calls succeeded (`0` failures), observing `27609` bytes on `/sim-portal` transition to `33946` bytes on `/sim-portal/step1` (`pw_pages=1`).
+
+### `P-2` Observed results (`U-02`)
+
+- Both `context.route("**/*", handler)` and `Browser(cdp_url=..., allowed_domains=["127.0.0.1"], keep_alive=True)` (`Guard` `Fetch.enable`) coexisted without conflict.
+- **`hold_then_continue`:** Handler intercepted `POST /sim-portal/receipt` (`post_data="otp_code=482910&declaration=on"`), held it `0.801 s` with `server_posts_while_held=0`, then `route.continue_()` delivered `server_posts_after_release=1` and `/sim-portal/receipt` (`SAATHI-INC-2026-84721`, `receipt_ok=True`).
+- **`hold_then_abort`:** Handler intercepted `POST /sim-portal/receipt`, held it `0.801 s` with `server_posts_while_held=0`, then `route.abort()` blocked submission (`server_posts_after_release=0`, `receipt_ok=False`).
+
+---
+
 ## T1.3a — `P-6` YouTube / media-playing verifier (Playwright only, no model)
 
 - **Date:** 2026-12-11

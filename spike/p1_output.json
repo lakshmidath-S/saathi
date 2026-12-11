@@ -1,0 +1,130 @@
+{
+  "probe": "P-1",
+  "scripted_plumbing_only": true,
+  "status": "completed",
+  "is_done": true,
+  "is_successful": true,
+  "steps": 2,
+  "targets_before": [
+    {
+      "id": "83E1AD6B241525BBAF0DB48054713CE0",
+      "type": "page",
+      "url": "http://127.0.0.1:38747/sim-portal",
+      "title": "e-District \u00b7 Income Certificate"
+    }
+  ],
+  "targets_after": [
+    {
+      "id": "83E1AD6B241525BBAF0DB48054713CE0",
+      "type": "page",
+      "url": "http://127.0.0.1:38747/sim-portal/step1",
+      "title": "Step 1 \u00b7 Applicant Details"
+    }
+  ],
+  "agent_observed": {
+    "initial_info": {
+      "url": "http://127.0.0.1:38747/sim-portal",
+      "title": "e-District \u00b7 Income Certificate",
+      "w": 1280,
+      "h": 720,
+      "sx": 0,
+      "sy": 0,
+      "pw": 1280,
+      "ph": 720
+    },
+    "initial_tabs": [
+      {
+        "targetId": "83E1AD6B241525BBAF0DB48054713CE0",
+        "target_id": "83E1AD6B241525BBAF0DB48054713CE0",
+        "owner": "you",
+        "title": "e-District \u00b7 Income Certificate",
+        "url": "http://127.0.0.1:38747/sim-portal"
+      }
+    ],
+    "acted_on_existing_target": true,
+    "final_info": {
+      "url": "http://127.0.0.1:38747/sim-portal/step1",
+      "title": "Step 1 \u00b7 Applicant Details",
+      "w": 1280,
+      "h": 720,
+      "sx": 0,
+      "sy": 0,
+      "pw": 1280,
+      "ph": 720
+    },
+    "final_tabs": [
+      {
+        "targetId": "83E1AD6B241525BBAF0DB48054713CE0",
+        "target_id": "83E1AD6B241525BBAF0DB48054713CE0",
+        "owner": "you",
+        "title": "Step 1 \u00b7 Applicant Details",
+        "url": "http://127.0.0.1:38747/sim-portal/step1"
+      }
+    ]
+  },
+  "pw_page_final": {
+    "url": "http://127.0.0.1:38747/sim-portal/step1",
+    "title": "Step 1 \u00b7 Applicant Details",
+    "screenshot_bytes": 33946
+  },
+  "observer_sample_count": 7,
+  "observer_failures": [],
+  "observer_samples": [
+    {
+      "sample": 1,
+      "ok": true,
+      "bytes": 27609,
+      "url": "http://127.0.0.1:38747/sim-portal",
+      "title": "e-District \u00b7 Income Certificate",
+      "pw_pages": 1
+    },
+    {
+      "sample": 2,
+      "ok": true,
+      "bytes": 27609,
+      "url": "http://127.0.0.1:38747/sim-portal",
+      "title": "e-District \u00b7 Income Certificate",
+      "pw_pages": 1
+    },
+    {
+      "sample": 3,
+      "ok": true,
+      "bytes": 27609,
+      "url": "http://127.0.0.1:38747/sim-portal",
+      "title": "e-District \u00b7 Income Certificate",
+      "pw_pages": 1
+    },
+    {
+      "sample": 4,
+      "ok": true,
+      "bytes": 27609,
+      "url": "http://127.0.0.1:38747/sim-portal",
+      "title": "e-District \u00b7 Income Certificate",
+      "pw_pages": 1
+    },
+    {
+      "sample": 5,
+      "ok": true,
+      "bytes": 33946,
+      "url": "http://127.0.0.1:38747/sim-portal/step1",
+      "title": "Step 1 \u00b7 Applicant Details",
+      "pw_pages": 1
+    },
+    {
+      "sample": 6,
+      "ok": true,
+      "bytes": 33946,
+      "url": "http://127.0.0.1:38747/sim-portal/step1",
+      "title": "Step 1 \u00b7 Applicant Details",
+      "pw_pages": 1
+    },
+    {
+      "sample": 7,
+      "ok": true,
+      "bytes": 33946,
+      "url": "http://127.0.0.1:38747/sim-portal/step1",
+      "title": "Step 1 \u00b7 Applicant Details",
+      "pw_pages": 1
+    }
+  ]
+}

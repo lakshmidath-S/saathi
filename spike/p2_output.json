@@ -1,0 +1,80 @@
+{
+  "probe": "P-2",
+  "scripted_plumbing_only": true,
+  "cases": [
+    {
+      "case": "hold_then_continue",
+      "status": "completed",
+      "is_done": true,
+      "is_successful": true,
+      "steps": 2,
+      "allowed_domains_used": [
+        "127.0.0.1"
+      ],
+      "route_event_count": 2,
+      "held_requests": [
+        {
+          "method": "POST",
+          "url": "http://127.0.0.1:43453/sim-portal/receipt",
+          "resource_type": "document",
+          "post_data": "otp_code=482910&declaration=on",
+          "held_at": 18965.429046239
+        }
+      ],
+      "server_posts_while_held": 0,
+      "held_elapsed_s": 0.801,
+      "server_posts_after_release": 1,
+      "agent_observed": {
+        "receipt_ok": true,
+        "page_info": {
+          "url": "http://127.0.0.1:43453/sim-portal/receipt",
+          "title": "Step 4 \u00b7 Acknowledgement Receipt",
+          "w": 1280,
+          "h": 720,
+          "sx": 0,
+          "sy": 0,
+          "pw": 1280,
+          "ph": 720
+        },
+        "receipt_text": "Application Submitted Successfully\n\nApplication Reference No: SAATHI-INC-2026-84721\n\nService: Income Certificate (Simulated e-District)\n\nOTP Status: Verified (482910)"
+      }
+    },
+    {
+      "case": "hold_then_abort",
+      "status": "completed",
+      "is_done": true,
+      "is_successful": true,
+      "steps": 2,
+      "allowed_domains_used": [
+        "127.0.0.1"
+      ],
+      "route_event_count": 2,
+      "held_requests": [
+        {
+          "method": "POST",
+          "url": "http://127.0.0.1:39617/sim-portal/receipt",
+          "resource_type": "document",
+          "post_data": "otp_code=482910&declaration=on",
+          "held_at": 18967.945629922
+        }
+      ],
+      "server_posts_while_held": 0,
+      "held_elapsed_s": 0.801,
+      "server_posts_after_release": 0,
+      "agent_observed": {
+        "receipt_ok": false,
+        "page_info": {
+          "url": "chrome-error://chromewebdata/",
+          "title": "",
+          "w": 1280,
+          "h": 720,
+          "sx": 0,
+          "sy": 0,
+          "pw": 1280,
+          "ph": 720
+        },
+        "receipt_text": ""
+      }
+    }
+  ]
+}
