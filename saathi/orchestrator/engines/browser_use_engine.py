@@ -15,6 +15,7 @@ os.environ["ANONYMIZED_TELEMETRY"] = "false"
 from saathi.models import StepLog, TaskStatus, WorkerRole  # noqa: E402
 from saathi.orchestrator.engines.base import RuntimeContext  # noqa: E402
 from saathi.orchestrator.engines.factory import AgentBuildSpec, build_agent_bundle  # noqa: E402
+from saathi.orchestrator.engines.observer import ReadOnlyObserver  # noqa: E402
 
 _STEP_LOG_RE = re.compile(r"^step\s+(\d+)\s*:\s*(.*)$", re.IGNORECASE)
 
@@ -103,10 +104,12 @@ class BrowserUseEngine:
         *,
         agent_factory: Callable[..., AgentBuildSpec] | None = None,
         timeout_s: float = 1700.0,
+        observer_interval_s: float = 0.75,
     ) -> None:
         self._orch = orchestrator
         self._agent_factory = agent_factory or build_agent_bundle
         self._timeout_s = timeout_s
+        self._observer_interval_s = observer_interval_s
 
     async def run(self, ctx: RuntimeContext) -> None:
         os.environ["ANONYMIZED_TELEMETRY"] = "false"
@@ -117,17 +120,29 @@ class BrowserUseEngine:
         bu_logger.addHandler(log_handler)
 
         bundle: AgentBuildSpec | None = None
+        observer: ReadOnlyObserver | None = None
         run_task: asyncio.Task[Any] | None = None
         try:
             ctx.state.active_worker = WorkerRole.REASONING
             await self._orch._broadcast(ctx.state.id)
 
             bundle = self._agent_factory(self._orch, ctx.state)
+            if bundle.page is not None:
+                observer = ReadOnlyObserver(
+                    self._orch, ctx, bundle.page, interval_s=self._observer_interval_s
+                )
+                await observer.sample_once()
+                observer.start()
+
             # B-02: pass only documented (max_steps, timeout) kwargs to Agent.run.
             run_task = asyncio.create_task(
                 bundle.agent.run(max_steps=ctx.state.max_steps, timeout=self._timeout_s)
             )
             result = await run_task
+
+            if observer is not None:
+                await observer.stop()
+                await observer.sample_once()
 
             if pending_broadcasts:
                 await asyncio.gather(*list(pending_broadcasts), return_exceptions=True)
@@ -152,6 +167,8 @@ class BrowserUseEngine:
             self._orch._append_message(ctx, "system", f"Orchestrator error: {exc}")
             await self._orch._broadcast(ctx.state.id)
         finally:
+            if observer is not None:
+                await observer.stop()
             bu_logger.removeHandler(log_handler)
             for t in list(pending_broadcasts):
                 if not t.done():

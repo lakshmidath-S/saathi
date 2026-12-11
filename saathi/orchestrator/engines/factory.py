@@ -19,6 +19,7 @@ class AgentBuildSpec:
 
     agent: Any
     browser: Any
+    page: Any = None
     cleanup: Callable[[], Any] | None = None
 
 
