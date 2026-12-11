@@ -14,6 +14,7 @@ os.environ["ANONYMIZED_TELEMETRY"] = "false"
 
 from saathi.models import StepLog, TaskStatus, WorkerRole  # noqa: E402
 from saathi.orchestrator.engines.base import RuntimeContext  # noqa: E402
+from saathi.orchestrator.engines.completion import VerifierResult, evaluate_completion  # noqa: E402
 from saathi.orchestrator.engines.factory import AgentBuildSpec, build_agent_bundle  # noqa: E402
 from saathi.orchestrator.engines.observer import ReadOnlyObserver  # noqa: E402
 
@@ -153,7 +154,7 @@ class BrowserUseEngine:
             if ctx.stop_event.is_set() or ctx.state.status == TaskStatus.STOPPED:
                 return
 
-            self._apply_placeholder_verdict(ctx, result)
+            self._apply_referee_verdict(ctx, result)
             await self._orch._broadcast(ctx.state.id)
         except asyncio.CancelledError:
             if run_task is not None and not run_task.done():
@@ -189,45 +190,42 @@ class BrowserUseEngine:
                         if asyncio.iscoroutine(maybe_coro):
                             await maybe_coro
 
-    def _apply_placeholder_verdict(self, ctx: RuntimeContext, result: Any) -> None:
-        """Temporary T2.2 mapping until T3.2 CompletionReferee (B-03)."""
+    def _apply_referee_verdict(
+        self,
+        ctx: RuntimeContext,
+        result: Any,
+        *,
+        verifier_result: VerifierResult | None = None,
+        stuck: bool = False,
+        timed_out: bool = False,
+    ) -> None:
+        """Evaluate completion via D-008 CompletionReferee and record additive completion state."""
         ctx.state.active_worker = None
-        if result is None:
-            ctx.state.status = TaskStatus.FAILED
-            ctx.state.error = "Agent returned no result."
-            self._orch._append_message(ctx, "system", ctx.state.error)
-            return
+        if result is not None:
+            if hasattr(result, "number_of_steps"):
+                ctx.state.current_step = max(ctx.state.current_step, int(result.number_of_steps()))
+            elif isinstance(getattr(result, "steps", None), int):
+                ctx.state.current_step = max(ctx.state.current_step, result.steps)
 
-        status_str = getattr(result, "status", None)
-        is_done = bool(result.is_done())
-        is_successful = result.is_successful()
-        errors = list(result.errors()) if hasattr(result, "errors") else []
-        final_text = result.final_result() if hasattr(result, "final_result") else None
-        if hasattr(result, "number_of_steps"):
-            ctx.state.current_step = max(ctx.state.current_step, int(result.number_of_steps()))
-        elif isinstance(getattr(result, "steps", None), int):
-            ctx.state.current_step = max(ctx.state.current_step, result.steps)
-
-        timed_out = status_str == "timeout"
-        failed_status = status_str in ("timeout", "error", "failed")
-        if timed_out or failed_status or not is_done or is_successful is False or (is_successful is None and errors):
-            ctx.state.status = TaskStatus.FAILED
-            if timed_out:
-                err_msg = "Agent timed out before completing the task."
-            elif errors:
-                err_msg = str(errors[-1])
-            elif final_text:
-                err_msg = str(final_text)
-            else:
-                err_msg = "Agent did not complete the task successfully."
-            ctx.state.error = err_msg
-            self._orch._append_message(ctx, "saathi", err_msg, worker_role=WorkerRole.REASONING)
-            return
-
-        ctx.state.status = TaskStatus.COMPLETED
-        self._orch._append_message(
-            ctx,
-            "saathi",
-            str(final_text or "Workflow completed."),
-            worker_role=WorkerRole.REASONING,
+        verdict = evaluate_completion(
+            result,
+            getattr(result, "judgement", None) if result is not None else None,
+            verifier_result,
+            stuck,
+            timed_out,
         )
+        ctx.state.completion = verdict
+        ctx.state.status = verdict.verdict
+
+        final_text = result.final_result() if (result is not None and hasattr(result, "final_result")) else None
+        if verdict.verdict == TaskStatus.FAILED:
+            ctx.state.error = verdict.reason or "Agent did not complete the task successfully."
+            self._orch._append_message(ctx, "saathi", ctx.state.error, worker_role=WorkerRole.REASONING)
+            return
+
+        if verdict.verified:
+            msg = f"{final_text} — {verdict.reason}" if final_text else verdict.reason
+        else:
+            prefix = str(final_text).strip() if final_text else "Workflow finished"
+            msg = f"{prefix} [unverified: {verdict.reason}]"
+        self._orch._append_message(ctx, "saathi", msg, worker_role=WorkerRole.REASONING)

@@ -2,8 +2,8 @@
 
 **Created:** 2026-12-09
 **Evidence pinned to:** Saathi commit `6b8f80fcbe639631808893c00f9d0088b996fe65`, browser-use `1.0.12`
-**Last updated:** 2026-12-11 (agent: T3.1 DONE — request_handoff tool + tests)
-**Current task:** T3.2 (TODO: CompletionReferee and additive completion field)
+**Last updated:** 2026-12-11 (agent: T3.2 DONE — CompletionReferee + additive completion field + U-08 VERIFIED)
+**Current task:** T3.3 (TODO: Verifiers and stuck detection)
 **Baseline (from T0.1):** tests 10 pass (8 Python + 2 Node) / 0 fail; `verify_evidence.py` 0 FAILED (32 ok)
 
 ---
@@ -64,7 +64,7 @@
 | ID | Title | Depends | Status | Evidence / notes |
 |---|---|---|---|---|
 | T3.1 | `request_handoff` tool | T2.2, U-05 | DONE | `python -m unittest discover -s tests -v` -> 24 ok / 1 browser-skipped (4 new tests in `tests/test_handoff_tool.py`: registration + `extend_system_message`, RUNNING->AWAITING_HANDOFF->RUNNING->COMPLETED, decline handling, Master Stop during handoff -> STOPPED); `node --test frontend/tests/task-stream.test.js` -> 2/2 ok; `verify_evidence.py` -> 35 ok, 0 FAILED; relies on B-07a, B-07b, S-11b, S-14, D-006 |
-| T3.2 | `CompletionReferee` and `completion` field | T2.2 | TODO | — |
+| T3.2 | `CompletionReferee` and `completion` field | T2.2 | DONE | `python -m unittest discover -s tests -v` -> 26 ok / 1 browser-skipped (`tests/test_completion_referee.py` D-008 table + disagreements, `tests/test_state_contract.py` additive `completion`); `node --test frontend/tests/task-stream.test.js` -> 3/3 ok (`U-08`); `verify_evidence.py` -> 35 ok, 0 FAILED; closes `U-08`; relies on S-02, S-11a, B-03, B-11, D-007..D-009, D-018 |
 | T3.3 | Verifiers and stuck detection | T3.2, U-06 | TODO | — |
 | T3.4 | Safety wrapper | T2.2, U-02 | TODO | — |
 
@@ -102,7 +102,7 @@
 | U-05 | Long handoff wait inside a custom tool is safe; timeout behavior | P-5 | VERIFIED (plumbing; tool choice at lab) | 2026-12-11 | `docs/browser-use/SPIKE_REPORT.md`, `spike/p5_output.json` |
 | U-06 | Reliable "media playing" check on YouTube | P-6 | VERIFIED | 2026-12-11 | `docs/browser-use/SPIKE_REPORT.md`, `spike/p6_output.json` |
 | U-07 | Sequential Agents on one `Browser(keep_alive=True)` | P-7 | VERIFIED (plumbing) | 2026-12-11 | `docs/browser-use/SPIKE_REPORT.md`, `spike/p7_output.json` |
-| U-08 | Optional `completion` field does not break the UI | T3.2 | pending | | |
+| U-08 | Optional `completion` field does not break the UI | T3.2 | VERIFIED | 2026-12-11 | `tests/test_state_contract.py`, `frontend/tests/task-stream.test.js` |
 | U-09 | Existing tests pass on the developer machine | T0.1 | VERIFIED | 2026-12-11 | `docs/browser-use/BASELINE.md` |
 
 ## Open questions status (DECISIONS.md §E)
@@ -126,7 +126,8 @@
 
 | Date | Task | What was done | Commit | `verify_evidence.py` | Result |
 |---|---|---|---|---|---|
-| 2026-12-11 | T3.1 | Built `request_handoff(kind, message)` (`engines/handoffs.py`), `HANDOFF_SYSTEM_INSTRUCTIONS` in `factory.py`, wired `STOPPED` guard in `BrowserUseEngine`, and added 4 unit tests in `tests/test_handoff_tool.py` | pending | 35 ok, 0 FAILED | DONE |
+| 2026-12-11 | T3.2 | Implemented pure `evaluate_completion` (`engines/completion.py`), reused `receipt_confirmation_message` in `engine._finish_on_receipt`, added optional `TaskState.completion` (`saathi/models.py`), wired `BrowserUseEngine`, and added D-008 table + `U-08` contract tests | pending | 35 ok, 0 FAILED | DONE |
+| 2026-12-11 | T3.1 | Built `request_handoff(kind, message)` (`engines/handoffs.py`), `HANDOFF_SYSTEM_INSTRUCTIONS` in `factory.py`, wired `STOPPED` guard in `BrowserUseEngine`, and added 4 unit tests in `tests/test_handoff_tool.py` | `c6e0942` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T2.3 | Built `ReadOnlyObserver` (`engines/observer.py`), wired into `BrowserUseEngine` & `AgentBuildSpec.page`, verified w/ fake-page unit tests (2/2) + `podman` browser test against CDP `/sim-portal` (3/3) | `d6b7fd5` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T2.2 | Implemented `BrowserUseEngine` (`engines/browser_use_engine.py`), explicit `factory.py`, `SAATHI_ENGINE=browser_use` selection (`legacy` default unchanged), and 5 fake-agent unit tests (`tests/test_browser_use_engine.py`); 18 Python + 2 Node tests pass | `ca68b2b` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T2.1 | Added golden contract test `tests/test_state_contract.py` first, defined `TaskEngine` protocol (`engines/base.py`), extracted `_run_loop` verbatim into `LegacyEngine` (`engines/legacy.py`) with `SAATHI_ENGINE` default `'legacy'`, updated `verify_evidence.py` (`S-01,S-02,S-10,S-16`) & `EVIDENCE.md`; all 13 Python + 2 Node tests pass | `06b6d92` | 35 ok, 0 FAILED | DONE |

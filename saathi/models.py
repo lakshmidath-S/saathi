@@ -159,6 +159,19 @@ class StepLog(BaseModel):
     timestamp: str = Field(default_factory=utc_now_iso)
 
 
+class CompletionVerdict(BaseModel):
+    """Additive completion referee summary attached on BrowserUseEngine runs (D-008, D-009, I-5)."""
+
+    agent_done: bool = False
+    agent_success: bool | None = None
+    judge: bool | None = None
+    verifier: bool | None = None
+    verifier_name: str | None = None
+    verified: bool = False
+    verdict: TaskStatus
+    reason: str = ""
+
+
 class TaskState(BaseModel):
     id: str
     goal: str
@@ -178,3 +191,4 @@ class TaskState(BaseModel):
     step_logs: list[StepLog] = Field(default_factory=list)
     confirmation_reference: str | None = None
     error: str | None = None
+    completion: CompletionVerdict | None = None

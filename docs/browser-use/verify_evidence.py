@@ -47,6 +47,7 @@ def read(root: Path, rel: str) -> str:
 def saathi_checks(root: Path) -> None:
     engine = read(root, "saathi/orchestrator/engine.py")
     legacy = read(root, "saathi/orchestrator/engines/legacy.py")
+    completion = read(root, "saathi/orchestrator/engines/completion.py")
     actions = read(root, "saathi/browser/actions.py")
     router = read(root, "saathi/workers/router.py")
     models = read(root, "saathi/models.py")
@@ -65,8 +66,8 @@ def saathi_checks(root: Path) -> None:
     routes = [
         "run_pan_check(" in legacy,
         "_finish_on_receipt(ctx, signals)" in orch_loop,
-        "if signals.confirmation_reference:" in engine,
-        "signals.confirmation_text" in engine,
+        "signals.confirmation_reference" in completion,
+        "signals.confirmation_text" in completion,
         'action.get("tool") == "finish"' in legacy,
         "Reached maximum step limit" in legacy,
         "not reply.approved" in legacy,

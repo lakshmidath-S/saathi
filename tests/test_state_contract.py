@@ -12,6 +12,7 @@ from starlette.routing import WebSocketRoute
 
 from saathi.api.server import app
 from saathi.models import (
+    CompletionVerdict,
     ExecutionMode,
     HandoffRequest,
     HandoffType,
@@ -81,6 +82,37 @@ class StateContractTests(unittest.TestCase):
         self.assertEqual(dumped["messages"], [])
         self.assertEqual(dumped["step_logs"], [])
         self.assertIsNone(dumped["pending_handoff"])
+        self.assertIsNone(dumped["completion"])
+
+        with_completion = state.model_copy(
+            update={
+                "status": TaskStatus.COMPLETED,
+                "completion": CompletionVerdict(
+                    agent_done=True,
+                    agent_success=True,
+                    judge=True,
+                    verifier=None,
+                    verified=False,
+                    verdict=TaskStatus.COMPLETED,
+                    reason="Completed (unverified)",
+                ),
+            }
+        ).model_dump(mode="json")
+        self.assertTrue(expected_fields.issubset(with_completion.keys()))
+        self.assertEqual(with_completion["status"], "completed")
+        self.assertEqual(
+            set(with_completion["completion"].keys()),
+            {
+                "agent_done",
+                "agent_success",
+                "judge",
+                "verifier",
+                "verifier_name",
+                "verified",
+                "verdict",
+                "reason",
+            },
+        )
 
         handoff = HandoffRequest(
             id="h1",

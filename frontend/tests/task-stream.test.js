@@ -40,3 +40,24 @@ test("a disconnect picks up completion through REST and ends the subscription", 
   sockets[0].onclose();
   assert.equal(getTask.mock.callCount(), 1);
 });
+
+test("optional additive completion field in TaskState does not break snapshot ordering (U-08)", () => {
+  const earlier = { id: "t1", revision: 2, status: "running" };
+  const withCompletion = {
+    id: "t1",
+    revision: 3,
+    status: "completed",
+    completion: {
+      agent_done: true,
+      agent_success: true,
+      judge: true,
+      verifier: null,
+      verifier_name: null,
+      verified: false,
+      verdict: "completed",
+      reason: "Completed (unverified)",
+    },
+  };
+  assert.equal(newerTaskSnapshot(earlier, withCompletion), withCompletion);
+  assert.equal(newerTaskSnapshot(withCompletion, earlier), withCompletion);
+});

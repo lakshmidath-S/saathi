@@ -226,9 +226,9 @@ class TaskOrchestrator:
         return elements, signals
 
     async def _finish_on_receipt(self, ctx: _RuntimeContext, signals: PageSignals) -> bool:
-        result = signals.confirmation_text
-        if signals.confirmation_reference:
-            result = f"Verified submission on portal. Reference Number: {signals.confirmation_reference}"
+        from saathi.orchestrator.engines.completion import receipt_confirmation_message
+
+        result = receipt_confirmation_message(signals)
         if not result:
             return False
         ctx.state.status = TaskStatus.COMPLETED
