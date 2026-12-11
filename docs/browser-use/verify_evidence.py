@@ -46,6 +46,7 @@ def read(root: Path, rel: str) -> str:
 # ---------------------------------------------------------------- Saathi facts
 def saathi_checks(root: Path) -> None:
     engine = read(root, "saathi/orchestrator/engine.py")
+    legacy = read(root, "saathi/orchestrator/engines/legacy.py")
     actions = read(root, "saathi/browser/actions.py")
     router = read(root, "saathi/workers/router.py")
     models = read(root, "saathi/models.py")
@@ -53,20 +54,24 @@ def saathi_checks(root: Path) -> None:
     if not engine:
         bad("S-00", f"saathi/orchestrator/engine.py not found under {root}")
         return
+    if not legacy:
+        bad("S-00", f"saathi/orchestrator/engines/legacy.py not found under {root}")
+        return
 
-    check("S-01", "while not ctx.stop_event.is_set():" in engine and "ctx.state.current_step >= ctx.state.max_steps" in engine and "max_steps: int = 25" in models,
-          "main loop is a while loop bounded by current_step >= max_steps; default max_steps is 25")
+    orch_loop = legacy + "\n" + engine
+    check("S-01", "while not ctx.stop_event.is_set():" in legacy and "ctx.state.current_step >= ctx.state.max_steps" in legacy and "max_steps: int = 25" in models and "await self._engine.run(ctx)" in engine,
+          "main loop is a while loop in LegacyEngine bounded by current_step >= max_steps; default max_steps is 25")
 
     routes = [
-        "run_pan_check(" in engine,
-        "_finish_on_receipt(ctx, signals)" in engine,
+        "run_pan_check(" in legacy,
+        "_finish_on_receipt(ctx, signals)" in orch_loop,
         "if signals.confirmation_reference:" in engine,
         "signals.confirmation_text" in engine,
-        'action.get("tool") == "finish"' in engine,
-        "Reached maximum step limit" in engine,
-        "not reply.approved" in engine,
-        "except asyncio.CancelledError:" in engine,
-        "ctx.state.status = TaskStatus.FAILED" in engine,
+        'action.get("tool") == "finish"' in legacy,
+        "Reached maximum step limit" in legacy,
+        "not reply.approved" in legacy,
+        "except asyncio.CancelledError:" in legacy,
+        "ctx.state.status = TaskStatus.FAILED" in legacy,
     ]
     check("S-02", all(routes), "task ends via PAN practice, receipt/submission text, LLM 'finish', max_steps, handoff decline, stop/cancel, or exception")
 
@@ -83,7 +88,7 @@ def saathi_checks(root: Path) -> None:
     check("S-06", "End the task as soon as the requested goal is satisfied, including navigation or a status lookup." in router,
           "'finish' tool allows navigation/lookup goals as well as portal submissions")
     check("S-07", "/api/chat" in router and "tool_calls" in router, "router calls Ollama native /api/chat and parses tool_calls")
-    check("S-10", "chromium.launch(headless=True)" in engine, "orchestrator launches headless Chromium via Playwright")
+    check("S-10", "chromium.launch(headless=True)" in legacy, "LegacyEngine launches headless Chromium via Playwright")
 
     statuses = set(re.findall(r'^\s+\w+ = "(\w+)"', models.split("class TaskStatus")[1].split("class HandoffType")[0], re.M))
     check("S-11a", statuses == {"idle", "running", "awaiting_handoff", "stopped", "completed", "failed"},
@@ -100,7 +105,8 @@ def saathi_checks(root: Path) -> None:
     check("S-15", "vault.resolve_field" in actions and "vault.resolve_document_path" in actions,
           "executor is coupled to VaultProvider (vault is being dropped)")
     tests = sorted(p.name for p in (root / "tests").glob("test_*.py")) if (root / "tests").exists() else []
-    check("S-16", tests == ["test_pan_practice.py", "test_task_completion.py", "test_vision_controls.py"], f"test files = {tests}")
+    baseline_tests = {"test_pan_practice.py", "test_task_completion.py", "test_vision_controls.py"}
+    check("S-16", baseline_tests.issubset(tests), f"baseline test files present in {tests}")
 
 
 # ------------------------------------------------------------ browser-use facts

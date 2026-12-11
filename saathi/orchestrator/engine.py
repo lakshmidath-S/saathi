@@ -5,9 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
-import json
 import uuid
-from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -27,29 +25,20 @@ from saathi.models import (
     ExecutionMode,
     HandoffRequest,
     HandoffResponse,
-    HandoffType,
     PageSignals,
-    StepLog,
     TaskStartRequest,
     TaskState,
     TaskStatus,
     WorkerRole,
 )
+from saathi.orchestrator.engines import RuntimeContext, create_engine
 from saathi.policy import PolicyEngine
 from saathi.browser.dom_extractor import capture_vision_controls, vision_candidates
 from saathi.portals import is_pan_status_goal, is_practice_portal, resolve_portal
-from saathi.sim_portal.pan import run_pan_check
 from saathi.vault.interface import VaultProvider
 from saathi.workers.router import WorkerRouter
 
-
-@dataclass
-class _RuntimeContext:
-    state: TaskState
-    stop_event: asyncio.Event = field(default_factory=asyncio.Event)
-    handoff_event: asyncio.Event = field(default_factory=asyncio.Event)
-    handoff_reply: HandoffResponse | None = None
-    asyncio_task: asyncio.Task | None = None
+_RuntimeContext = RuntimeContext
 
 
 class TaskOrchestrator:
@@ -61,6 +50,7 @@ class TaskOrchestrator:
         router: WorkerRouter,
         policy: PolicyEngine,
         base_server_url: str = "http://127.0.0.1:8000",
+        engine_name: str | None = None,
     ) -> None:
         self.vault = vault
         self.router = router
@@ -69,6 +59,7 @@ class TaskOrchestrator:
         self._tasks: dict[str, _RuntimeContext] = {}
         self._active_task_id: str | None = None
         self._sockets: dict[str, set[WebSocket]] = {}
+        self.engine_name, self._engine = create_engine(self, engine_name=engine_name)
 
     def get_task(self, task_id: str) -> TaskState:
         if task_id not in self._tasks:
@@ -300,192 +291,7 @@ class TaskOrchestrator:
         return role, action, elements
 
     async def _run_loop(self, ctx: _RuntimeContext) -> None:
-        history: list[str] = []
-        approved_sensitive: set[str] = set()
-        resolved_otp_urls: set[str] = set()
-        resolved_captcha_urls: set[str] = set()
-        attempts = set()
-        vision_cache = {}
-
-        try:
-            async with async_playwright() as p:
-                browser = await p.chromium.launch(headless=True)
-                try:
-                    page = await browser.new_page(viewport={"width": 1200, "height": 820})
-                    await page.goto(ctx.state.start_url, wait_until="domcontentloaded", timeout=15000)
-
-                    if is_practice_portal(ctx.state.start_url) and is_pan_status_goal(ctx.state.goal):
-                        async def show_step(message: str) -> None:
-                            ctx.state.current_step += 1
-                            self._append_message(ctx, "saathi", message)
-                            await self._refresh_page_snapshot(ctx, page)
-                            await self._broadcast(ctx.state.id)
-
-                        status, result = await run_pan_check(page, show_step, lambda handoff: self._wait_for_handoff(ctx, handoff))
-                        ctx.state.status = status
-                        await show_step(result)
-                        return
-
-                    if is_practice_portal(ctx.state.start_url) and ctx.state.mode == ExecutionMode.UI_DEMO:
-                        raise ValueError("Guided practice supports Verify PAN Status. Open the portal to use another service, or choose worker mode.")
-
-                    while not ctx.stop_event.is_set():
-                        elements, signals = await self._refresh_page_snapshot(ctx, page)
-                        if await self._finish_on_receipt(ctx, signals):
-                            return
-                        if ctx.state.current_step >= ctx.state.max_steps:
-                            break
-                        ctx.state.current_step += 1
-                        step = ctx.state.current_step
-
-                        # 2. Deterministic OTP / CAPTCHA interruption check
-                        interruption = self.policy.check_page_interruptions(
-                            signals, resolved_otp_urls, resolved_captcha_urls
-                        )
-                        if interruption:
-                            reply = await self._wait_for_handoff(ctx, interruption)
-                            if reply is None or ctx.stop_event.is_set():
-                                break
-                            if not reply.approved:
-                                ctx.state.status = TaskStatus.STOPPED
-                                self._append_message(ctx, "user", f"Declined: {interruption.title}")
-                                await self._broadcast(ctx.state.id)
-                                return
-                            if interruption.type == HandoffType.OTP:
-                                if not (reply.value or "").strip():
-                                    raise ValueError("An OTP is required to continue.")
-                                otp_input = self._find_otp_input(elements)
-                                if otp_input is not None:
-                                    await execute_action(
-                                        page,
-                                        {"tool": "type_text", "index": otp_input.index, "text": reply.value.strip()},
-                                        elements,
-                                        self.vault,
-                                    )
-                                    resolved_otp_urls.add(signals.url)
-                                    history.append("OTP entered via user handoff -> ok")
-                                    self._append_message(ctx, "user", "Provided OTP code and resumed workflow.")
-                                else:
-                                    raise ValueError("Could not identify the OTP field on this page.")
-                                continue
-                            if interruption.type == HandoffType.CAPTCHA:
-                                resolved_captcha_urls.add(signals.url)
-                                history.append("CAPTCHA handled by user -> ok")
-                                self._append_message(ctx, "user", "Confirmed CAPTCHA resolved.")
-                                continue
-
-                        observed_elements = elements
-                        worker_role, action, elements = await self._plan(
-                            ctx, page, elements, signals, history, vision_cache
-                        )
-
-                        if ctx.stop_event.is_set():
-                            break
-
-                        # A worker may take several seconds. Re-observe before applying
-                        # its proposal to a page that may already have advanced.
-                        live_elements = await get_interactive_elements(page)
-                        live = await inspect_page_signals(page, live_elements, ctx.state.goal)
-                        if live != signals or live_elements != observed_elements:
-                            history.append("The portal changed while planning. Read the new page.")
-                            continue
-
-                        if action.get("tool") == "finish":
-                            success = action.get("success")
-                            if not isinstance(success, bool):
-                                raise ValueError("The worker returned an invalid finish status.")
-                            msg = str(action.get("result") or "Workflow ended.")
-                            ctx.state.status = TaskStatus.COMPLETED if success else TaskStatus.FAILED
-                            self._append_message(ctx, "saathi", msg, worker_role=worker_role)
-                            await self._broadcast(ctx.state.id)
-                            return
-
-                        # A second attempt at the same action in the same observed
-                        # state can resubmit a form or cycle back through a workflow.
-                        fingerprint = hashlib.sha256(json.dumps([
-                            signals.model_dump(exclude=set() if action.get("tool") == "scroll" else {"scroll_y"}),
-                            [e.model_dump() for e in observed_elements], action,
-                        ], sort_keys=True).encode()).digest()
-                        if fingerprint in attempts:
-                            raise RuntimeError("The worker repeated an action on an unchanged page. Stopped to avoid repeating it.")
-                        attempts.add(fingerprint)
-
-                        # 4. Deterministic Policy Evaluation
-                        decision = self.policy.evaluate_action(action, elements, self.vault, approved_sensitive)
-                        if not decision.allowed and decision.handoff:
-                            handoff = decision.handoff
-                            reply = await self._wait_for_handoff(ctx, handoff)
-                            if reply is None or ctx.stop_event.is_set():
-                                break
-
-                            if not reply.approved:
-                                ctx.state.status = TaskStatus.STOPPED
-                                self._append_message(ctx, "user", f"Declined: {handoff.title}")
-                                await self._broadcast(ctx.state.id)
-                                return
-
-                            current_elements = await get_interactive_elements(page)
-                            current = await inspect_page_signals(page, current_elements, ctx.state.goal)
-                            if current != signals or current_elements != observed_elements:
-                                history.append("The page changed during approval. Recheck the target.")
-                                continue
-
-                            if handoff.type == HandoffType.MISSING_INFO and handoff.field_key:
-                                val = (reply.value or "").strip()
-                                if not val:
-                                    history.append(f"Missing info for {handoff.field_key} left blank")
-                                    continue
-                                if reply.save_to_vault:
-                                    self.vault.set_field(handoff.field_key, val)
-                                    action = handoff.proposed_action or action
-                                else:
-                                    action = {"tool": "type_text", "index": action["index"], "text": val}
-                                self._append_message(ctx, "user", f"Provided '{handoff.field_key}' via handoff.")
-                            else:
-                                if handoff.type == HandoffType.SENSITIVE_FIELD and handoff.field_key:
-                                    approved_sensitive.add(handoff.field_key)
-                                action = handoff.proposed_action or action
-                                self._append_message(ctx, "user", f"Approved: {handoff.title}")
-
-                        # 5. Execute locally in Playwright
-                        logged_action = {k: v for k, v in action.items() if k != "text"}
-                        try:
-                            outcome = await execute_action(page, action, elements, self.vault)
-                            history.append(f"{logged_action} -> {outcome}")
-                            ctx.state.step_logs.append(
-                                StepLog(step=step, worker_role=worker_role, action=logged_action, outcome=outcome)
-                            )
-                            self._append_message(ctx, "saathi", f"Step {step}: {outcome}", worker_role=worker_role)
-                        except Exception as exc:
-                            err_msg = f"error: {exc}"
-                            history.append(f"{logged_action} -> browser action failed")
-                            ctx.state.step_logs.append(
-                                StepLog(step=step, worker_role=worker_role, action=logged_action, outcome=err_msg)
-                            )
-                            self._append_message(ctx, "system", f"Step {step} action error: {exc}")
-
-                        if ctx.state.mode == ExecutionMode.UI_DEMO:
-                            await asyncio.sleep(0.35)
-
-                    if not ctx.stop_event.is_set() and ctx.state.status == TaskStatus.RUNNING:
-                        ctx.state.status = TaskStatus.FAILED
-                        self._append_message(ctx, "system", "Reached maximum step limit without portal confirmation.")
-                        await self._broadcast(ctx.state.id)
-                finally:
-                    with contextlib.suppress(Exception):
-                        await browser.close()
-
-        except asyncio.CancelledError:
-            if ctx.state.status != TaskStatus.STOPPED:
-                ctx.state.status = TaskStatus.STOPPED
-                await self._broadcast(ctx.state.id)
-            raise
-        except Exception as exc:
-            ctx.state.status = TaskStatus.FAILED
-            ctx.state.error = str(exc)
-            ctx.state.active_worker = None
-            self._append_message(ctx, "system", f"Orchestrator error: {exc}")
-            await self._broadcast(ctx.state.id)
+        await self._engine.run(ctx)
 
     @staticmethod
     def _find_otp_input(elements: list[DOMElement]) -> DOMElement | None:
