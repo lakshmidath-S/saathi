@@ -11,6 +11,11 @@ os.environ["ANONYMIZED_TELEMETRY"] = "false"
 
 from browser_use import Agent, Browser, ChatOpenAI  # noqa: E402
 from saathi.models import TaskState, WorkerRole  # noqa: E402
+from saathi.orchestrator.engines.base import RuntimeContext  # noqa: E402
+from saathi.orchestrator.engines.handoffs import (  # noqa: E402
+    HANDOFF_SYSTEM_INSTRUCTIONS,
+    build_handoff_tools,
+)
 
 
 @dataclass
@@ -54,6 +59,7 @@ def build_agent_bundle(
     orchestrator: Any,
     state: TaskState,
     *,
+    ctx: RuntimeContext | None = None,
     llm: Any = None,
     browser: Any = None,
     tools: Any = None,
@@ -61,10 +67,16 @@ def build_agent_bundle(
     sensitive_data: dict[str, str | dict[str, str]] | None = None,
     judge: bool = True,
 ) -> AgentBuildSpec:
-    """Build explicit Browser('chromium'|cdp) + ChatOpenAI + Agent (B-01, B-04, D-010, D-014)."""
+    """Build explicit Browser('chromium'|cdp) + ChatOpenAI + Agent (B-01, B-04, D-006, D-010, D-014)."""
     os.environ["ANONYMIZED_TELEMETRY"] = "false"
     resolved_llm = llm if llm is not None else select_reasoning_llm(orchestrator)
     resolved_browser = browser if browser is not None else Browser("chromium", headless=True, keep_alive=False)
+    resolved_tools = tools
+    if resolved_tools is None and ctx is not None:
+        resolved_tools, _ = build_handoff_tools(orchestrator, ctx)
+    system_notes = "\n\n".join(
+        part for part in (HANDOFF_SYSTEM_INSTRUCTIONS, (extend_system_message or "").strip()) if part
+    )
     task_text = (
         f"{state.goal}\nStart URL: {state.start_url}"
         if state.start_url and state.start_url not in state.goal
@@ -74,9 +86,9 @@ def build_agent_bundle(
         task=task_text,
         llm=resolved_llm,
         browser=resolved_browser,
-        tools=tools,
+        tools=resolved_tools,
         sensitive_data=sensitive_data,
-        extend_system_message=extend_system_message,
+        extend_system_message=system_notes or None,
         judge=judge,
     )
     return AgentBuildSpec(agent=agent, browser=resolved_browser)

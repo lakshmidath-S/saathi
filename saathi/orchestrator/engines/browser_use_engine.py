@@ -126,7 +126,10 @@ class BrowserUseEngine:
             ctx.state.active_worker = WorkerRole.REASONING
             await self._orch._broadcast(ctx.state.id)
 
-            bundle = self._agent_factory(self._orch, ctx.state)
+            if self._agent_factory is build_agent_bundle:
+                bundle = build_agent_bundle(self._orch, ctx.state, ctx=ctx)
+            else:
+                bundle = self._agent_factory(self._orch, ctx.state)
             if bundle.page is not None:
                 observer = ReadOnlyObserver(
                     self._orch, ctx, bundle.page, interval_s=self._observer_interval_s
@@ -146,6 +149,9 @@ class BrowserUseEngine:
 
             if pending_broadcasts:
                 await asyncio.gather(*list(pending_broadcasts), return_exceptions=True)
+
+            if ctx.stop_event.is_set() or ctx.state.status == TaskStatus.STOPPED:
+                return
 
             self._apply_placeholder_verdict(ctx, result)
             await self._orch._broadcast(ctx.state.id)
