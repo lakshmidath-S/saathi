@@ -2,8 +2,8 @@
 
 **Created:** 2026-12-09
 **Evidence pinned to:** Saathi commit `6b8f80fcbe639631808893c00f9d0088b996fe65`, browser-use `1.0.12`
-**Last updated:** 2026-12-11 (agent: T2.1 DONE — state contract test + LegacyEngine extraction)
-**Current task:** T2.2 (TODO: BrowserUseEngine skeleton)
+**Last updated:** 2026-12-11 (agent: T2.2 DONE — BrowserUseEngine skeleton + factory + 5 unit tests)
+**Current task:** T2.3 (TODO: Read-only observer)
 **Baseline (from T0.1):** tests 10 pass (8 Python + 2 Node) / 0 fail; `verify_evidence.py` 0 FAILED (32 ok)
 
 ---
@@ -56,7 +56,7 @@
 | ID | Title | Depends | Status | Evidence / notes |
 |---|---|---|---|---|
 | T2.1 | State contract test, then extract `LegacyEngine` | T1.G | DONE | `python -m unittest discover -s tests -v` -> 13 ok (incl. 5 contract tests in `tests/test_state_contract.py`); `node --test frontend/tests/task-stream.test.js` -> 2 pass/0 fail; `verify_evidence.py` -> 35 ok, 0 FAILED (updated `S-01/S-02/S-10` paths to `engines/legacy.py` and `S-16` subset check per `BUILD.md`); `SAATHI_ENGINE` defaults to `'legacy'`; relies on S-01, S-11..S-14 |
-| T2.2 | `BrowserUseEngine` skeleton | T2.1 | TODO | — |
+| T2.2 | `BrowserUseEngine` skeleton | T2.1 | DONE | `python -m unittest discover -s tests -v` -> 18 ok (5 new fake-agent tests in `tests/test_browser_use_engine.py`: COMPLETED w/ step logs, FAILED on exception/timeout, STOPPED on Master Stop, explicit factory); `node --test frontend/tests/task-stream.test.js` -> 2 pass/0 fail; `verify_evidence.py` -> 35 ok, 0 FAILED; relies on B-01, B-02, B-04, B-05, B-06, B-09, B-12 |
 | T2.3 | Read-only observer | T2.2, U-01 | TODO | — |
 
 ### Phase 3 — Handoffs and completion
@@ -126,7 +126,8 @@
 
 | Date | Task | What was done | Commit | `verify_evidence.py` | Result |
 |---|---|---|---|---|---|
-| 2026-12-11 | T2.1 | Added golden contract test `tests/test_state_contract.py` first, defined `TaskEngine` protocol (`engines/base.py`), extracted `_run_loop` verbatim into `LegacyEngine` (`engines/legacy.py`) with `SAATHI_ENGINE` default `'legacy'`, updated `verify_evidence.py` (`S-01,S-02,S-10,S-16`) & `EVIDENCE.md`; all 13 Python + 2 Node tests pass | pending | 35 ok, 0 FAILED | DONE |
+| 2026-12-11 | T2.2 | Implemented `BrowserUseEngine` (`engines/browser_use_engine.py`), explicit `factory.py`, `SAATHI_ENGINE=browser_use` selection (`legacy` default unchanged), and 5 fake-agent unit tests (`tests/test_browser_use_engine.py`); 18 Python + 2 Node tests pass | pending | 35 ok, 0 FAILED | DONE |
+| 2026-12-11 | T2.1 | Added golden contract test `tests/test_state_contract.py` first, defined `TaskEngine` protocol (`engines/base.py`), extracted `_run_loop` verbatim into `LegacyEngine` (`engines/legacy.py`) with `SAATHI_ENGINE` default `'legacy'`, updated `verify_evidence.py` (`S-01,S-02,S-10,S-16`) & `EVIDENCE.md`; all 13 Python + 2 Node tests pass | `06b6d92` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T1.G | Verified automatic spike gate (`D-017`): `U-01, U-02, U-05, U-07` all `VERIFIED` (plumbing), `U-04` offline `VERIFIED`, `U-06`/`U-09` `VERIFIED`, `U-03` `pending: lab`; conditional decisions `D-003, D-005, D-006, D-011` hold; wrote Phase 1 gate report | `e36ea74` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T1.4 | Ran `P-7` (`spike/p7_sequential.py`) & `P-5` (`spike/p5_handoff.py`) in `podman` (`SPIKE_MODEL=scripted`): verified sequential `Browser(keep_alive=True)` state reuse and `120s` handoff vs `timeout=60`/`600`; settled `U-05` & `U-07` | `3531011` | 35 ok, 0 FAILED | DONE |
 | 2026-12-11 | T1.2 | Ran `P-1` (`spike/p1_attach.py`) and `P-2` (`spike/p2_route_hold.py`) inside `podman` (`SPIKE_MODEL=scripted`): verified single-target attach + `7/7` observer screenshots + `Guard` & `context.route` POST hold/continue/abort; settled `U-01` & `U-02` | `3462e49` | 35 ok, 0 FAILED | DONE |

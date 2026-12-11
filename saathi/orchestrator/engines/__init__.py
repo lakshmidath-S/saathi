@@ -6,10 +6,11 @@ import os
 from typing import Any
 
 from saathi.orchestrator.engines.base import RuntimeContext, TaskEngine
+from saathi.orchestrator.engines.browser_use_engine import BrowserUseEngine
 from saathi.orchestrator.engines.legacy import LegacyEngine
 
 DEFAULT_ENGINE = "legacy"
-SUPPORTED_ENGINES = ("legacy",)
+SUPPORTED_ENGINES = ("legacy", "browser_use")
 
 
 def resolve_engine_name(engine_name: str | None = None) -> str:
@@ -24,10 +25,13 @@ def create_engine(orchestrator: Any, *, engine_name: str | None = None) -> tuple
     name = resolve_engine_name(engine_name)
     if name == "legacy":
         return name, LegacyEngine(orchestrator)
+    if name == "browser_use":
+        return name, BrowserUseEngine(orchestrator)
     raise ValueError(f"Unsupported SAATHI_ENGINE={name!r}; supported engines: {', '.join(SUPPORTED_ENGINES)}")
 
 
 __all__ = [
+    "BrowserUseEngine",
     "DEFAULT_ENGINE",
     "LegacyEngine",
     "RuntimeContext",
