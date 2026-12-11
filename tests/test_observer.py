@@ -140,6 +140,7 @@ class ReadOnlyObserverUnitTests(unittest.IsolatedAsyncioTestCase):
                 page=page,
             ),
             observer_interval_s=0.02,
+            verifier=AsyncMock(return_value=None),
         )
         state = await orch.start_task(
             TaskStartRequest(goal="Observe page", start_url="http://127.0.0.1:8000/sim-portal")
@@ -221,7 +222,12 @@ class ReadOnlyObserverBrowserTests(unittest.IsolatedAsyncioTestCase):
                     agent = Agent(task=state.goal, llm=FunctionModel(fn), browser=bu_browser, judge=False)
                     return AgentBuildSpec(agent=agent, browser=bu_browser, page=pw_page)
 
-                orch._engine = BrowserUseEngine(orch, agent_factory=_factory, observer_interval_s=0.25)
+                orch._engine = BrowserUseEngine(
+                    orch,
+                    agent_factory=_factory,
+                    observer_interval_s=0.25,
+                    verifier=AsyncMock(return_value=None),
+                )
                 state = await orch.start_task(TaskStartRequest(goal="Watch sim-portal", start_url=sim_url))
                 await orch._tasks[state.id].asyncio_task
 

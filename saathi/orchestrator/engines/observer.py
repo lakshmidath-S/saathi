@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from collections.abc import Callable
 from typing import Any
 
 from saathi.browser.actions import capture_screenshot_b64
@@ -20,11 +21,13 @@ class ReadOnlyObserver:
         page: Any,
         *,
         interval_s: float = 0.75,
+        on_tick: Callable[[str, str, str | None], None] | None = None,
     ) -> None:
         self._orch = orchestrator
         self._ctx = ctx
         self._page = page
         self._interval_s = interval_s
+        self._on_tick = on_tick
         self._stop_event = asyncio.Event()
         self._task: asyncio.Task[Any] | None = None
         self._last_snapshot: tuple[str, str, str | None] | None = None
@@ -44,6 +47,8 @@ class ReadOnlyObserver:
             title = ""
 
         screenshot_b64 = await capture_screenshot_b64(self._page)
+        if self._on_tick is not None:
+            self._on_tick(url, title, screenshot_b64)
         snapshot = (url, title, screenshot_b64)
         if snapshot == self._last_snapshot:
             return False
